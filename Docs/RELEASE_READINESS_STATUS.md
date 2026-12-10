@@ -50,11 +50,11 @@ commercial offer are still required.
 
 | Check | Result |
 |---|---|
-| Full Python test suite | 118 passed, 11 subtests passed (10 Dec 2026) |
+| Full Python test suite | 119 passed, 11 subtests passed (10 Dec 2026) |
 | Python compileall | PASS |
 | Remote MCP Node syntax | PASS |
 | Remote MCP Node mock tests | 4/4 passed |
-| PowerShell syntax parsing | 5 updated provisioning/token scripts parsed successfully |
+| PowerShell syntax parsing | 6 provisioning/token/DDNS scripts parsed successfully |
 | Package metadata JSON | PASS |
 | Caddy example validation | PASS |
 | Git whitespace/diff check | PASS |

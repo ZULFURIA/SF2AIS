@@ -66,7 +66,11 @@ if ($matches.Count -eq 1) {
         } | ConvertTo-Json -Compress
         $null = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/api/desktop/shares/" + $shareId) -Headers $headers -Method Patch -ContentType "application/json" -Body $settings -TimeoutSec 10
     }
-    elseif (-not $share.workspace_write_enabled -or $share.cli_enabled -or $share.ide_enabled -or $share.tunnel_enabled -or $share.computer_use_enabled) {
+    elseif (
+        -not $share.workspace_write_enabled -or
+        $share.cli_enabled -or $share.ide_enabled -or $share.tunnel_enabled -or
+        $share.computer_use_enabled -or $share.computer_use_observe_enabled -or $share.computer_use_control_enabled
+    ) {
         throw "The existing share has unsafe capabilities or lacks the write gate. Review it before adding another AI identity."
     }
 }
@@ -126,10 +130,18 @@ try {
     if (-not $finalShare -or -not $finalClient -or -not $finalShare.workspace_write_enabled) {
         throw "SF2AiS did not confirm the share and client identity."
     }
-    if ($finalShare.cli_enabled -or $finalShare.ide_enabled -or $finalShare.tunnel_enabled -or $finalShare.computer_use_enabled) {
+    if (
+        $finalShare.cli_enabled -or $finalShare.ide_enabled -or $finalShare.tunnel_enabled -or
+        $finalShare.computer_use_enabled -or $finalShare.computer_use_observe_enabled -or $finalShare.computer_use_control_enabled
+    ) {
         throw "A prohibited share capability is enabled."
     }
-    if ($finalClient.permissions.cli -or $finalClient.permissions.ide -or $finalClient.permissions.git_stage -or $finalClient.permissions.git_commit -or $finalClient.permissions.git_push -or $finalClient.permissions.tunnel -or $finalClient.permissions.computer_use) {
+    if (
+        $finalClient.permissions.cli -or $finalClient.permissions.ide -or
+        $finalClient.permissions.git_stage -or $finalClient.permissions.git_commit -or $finalClient.permissions.git_push -or
+        $finalClient.permissions.tunnel -or $finalClient.permissions.computer_use -or
+        $finalClient.permissions.computer_use_observe -or $finalClient.permissions.computer_use_control
+    ) {
         throw "A prohibited client capability is enabled."
     }
 }
