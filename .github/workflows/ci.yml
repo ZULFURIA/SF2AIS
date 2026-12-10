@@ -56,6 +56,13 @@ jobs:
       - name: Build restricted Docker image
         run: docker build --pull --tag sf2ais:ci .
 
+      - name: Prepare isolated Compose smoke configuration
+        run: |
+          mkdir -p data shared_files
+          cat > data/config.json <<'EOF'
+          {"admin": {}, "network": {"port": 443}, "shares": []}
+          EOF
+
       - name: Smoke-test Compose startup and HTTPS proxy trust
         run: |
           docker compose up -d
