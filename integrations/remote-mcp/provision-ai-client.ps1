@@ -31,11 +31,17 @@ $approval = Read-Host "Confirm this exact project folder. Type PROVISION-PROJECT
 if ($approval -cne "PROVISION-PROJECT") { throw "Provisioning cancelled." }
 
 $null = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/openapi.json") -Method Get -TimeoutSec 5
-$credential = Get-Credential -Message "SF2AiS local administrator credentials (used only over loopback)"
-if (-not $credential) { throw "Administrator authentication was cancelled." }
+$adminUser = Read-Host "SF2AiS local administrator username"
+$adminPassword = Read-Host "SF2AiS local administrator password" -AsSecureString
+if ([string]::IsNullOrWhiteSpace($adminUser) -or -not $adminPassword -or $adminPassword.Length -eq 0) {
+    throw "Administrator authentication was cancelled."
+}
+$credential = [System.Management.Automation.PSCredential]::new($adminUser, $adminPassword)
 $pair = $credential.UserName + ":" + $credential.GetNetworkCredential().Password
 $headers = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)) }
 $pair = $null
+$adminPassword.Dispose()
+$adminPassword = $null
 
 $state = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/api/desktop/state") -Headers $headers -Method Get -TimeoutSec 10
 if (-not $state.capabilities.remote_mcp -or -not $state.capabilities.workspace_api) {
@@ -152,6 +158,10 @@ catch {
     throw
 }
 finally {
+    if ($adminPassword -is [System.Security.SecureString]) {
+        $adminPassword.Dispose()
+    }
+    $adminPassword = $null
     $headers = $null
     $credential = $null
     $token = $null
