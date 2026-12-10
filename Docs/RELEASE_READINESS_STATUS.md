@@ -77,10 +77,15 @@ mock HTTP server; they are not proof of real external Firefly access.
    `PROVISION-CREODEVO` confirmation. The identity receives only Read,
    Write, Upload and Download. Keep host CLI, IDE, Git writes, tunnels,
    computer-use and deletion disabled.
-5. **Connect independently.** Configure ChatGPT's remote MCP/HTTPS surface
-   with `https://sf2ais-test.duckdns.org/mcp` and the bearer token stored in
-   the DPAPI profile. The token must be entered only into secure connector
-   credentials, never chat.
+5. **Confirm ChatGPT MCP plan eligibility.** OpenAI's current Help Center
+   lists native custom MCP server connections for Business and Enterprise/Edu
+   workspaces on ChatGPT web. This account is currently Free, so native
+   ChatGPT custom MCP setup is not available on the present plan. A separate
+   MCP client can test protocol compatibility but does not satisfy the
+   ChatGPT-as-client acceptance criterion. If a supported ChatGPT workspace
+   is available, configure it with
+   https://sf2ais-test.duckdns.org/mcp and the DPAPI-stored bearer token.
+   Never paste the token into chat.
 6. **Perform the acceptance procedure.** Follow
    `Docs/REMOTE_MCP_ACCEPTANCE.md` from the external ChatGPT browser/MCP
    surface. Do not use Desktop Commander, Remote Desktop Commander, a local
@@ -110,7 +115,9 @@ mock HTTP server; they are not proof of real external Firefly access.
 
 The required success criterion is ChatGPT accessing the actual Firefly and
 CreoDevo workspace through SF2AiS over browser/HTTP/HTTPS/MCP only, with no
-Desktop Commander or other local-machine plugin/connector. Local tests and
-mock MCP tests are necessary but do not satisfy that criterion.
+Desktop Commander or other local-machine plugin/connector. The current Free
+plan cannot create a native custom MCP server connection; this is an external
+ChatGPT plan limitation, not an SF2AiS server defect. Local tests and mock MCP
+tests are necessary but do not satisfy that criterion.
 
 Do not mark SF2AiS beta-ready until all P0 acceptance steps pass.

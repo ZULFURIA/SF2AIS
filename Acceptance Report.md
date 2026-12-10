@@ -258,5 +258,8 @@ blocked because the Docker Desktop engine is not running.
 
 The required independent HTTPS/MCP test has not passed. DuckDNS is stale,
 the router mappings are unverified, Caddy is not running, and a dedicated
-CreoDevo identity has not yet been provisioned. The current authoritative
-status and exact remaining gates are in Docs/RELEASE_READINESS_STATUS.md.
+CreoDevo identity has not yet been provisioned. In addition, native custom
+MCP server connections are currently limited by OpenAI to Business and
+Enterprise/Edu workspaces; this ChatGPT account is Free. The current
+authoritative status and exact remaining gates are in
+Docs/RELEASE_READINESS_STATUS.md.
