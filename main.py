@@ -1,8 +1,8 @@
 # ==============================================================================
 # AI-Gateway-FTP Core Service Terminal
 # Copyright (c) 2026 Wayne Thomas Dougall (ZULFURIA). All rights reserved.
-# Licensed under the Sf2AiS Noncommercial License v1.0.
-# Commercial use requires prior written permission from the copyright holder.
+# Licensed under the Sf2AiS Proprietary Community and Commercial License v1.1.
+# Commercial use requires an effective commercial license under Docs/LICENSE.md.
 # ==============================================================================
 import os
 import atexit

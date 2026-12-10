@@ -4,7 +4,8 @@
   "description": "SF2AiS Secure AI Workspace desktop control client",
   "main": "main.js",
   "author": "Wayne Thomas Dougall (ZULFURIA)",
-  "license": "Sf2AiS-Noncommercial-1.0",
+  "license": "SEE LICENSE IN ../Docs/LICENSE.md",
+  "xLicenseId": "LicenseRef-Sf2AiS-Community-Commercial-1.1",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder",

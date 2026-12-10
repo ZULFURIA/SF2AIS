@@ -3,6 +3,8 @@
   "displayName": "Sf2AiS Remote Workspace",
   "description": "Open a permission-scoped Sf2AiS share as a VS Code workspace.",
   "version": "0.1.0",
+  "license": "SEE LICENSE IN ../Docs/LICENSE.md",
+  "xLicenseId": "LicenseRef-Sf2AiS-Community-Commercial-1.1",
   "publisher": "creodevo",
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Other"],
