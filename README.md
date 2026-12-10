@@ -162,7 +162,7 @@ See the Operations Guide for detailed procedures, backup, recovery, audit review
 ```powershell
 python -m pip install -r requirements-dev.txt
 python -m pip install pip-audit
-pip-audit -r requirements-dev.txt --format cyclonedx-json --output sbom-python.cdx.json
+pip-audit -r requirements-dev.txt
 python -m py_compile main.py project_access.py
 python -m pytest tests -q
 node --check probe-app\renderer\app.js
@@ -173,7 +173,7 @@ cmd /d /c "npm sbom --sbom-format cyclonedx > sbom-electron.cdx.json"
 npm run build:dir
 ```
 
-The permission-specific regression tests are in tests/test_project_access.py.
+The permission-specific regression tests are in tests/test_project_access.py. CI also generates a license-enriched CycloneDX SBOM from the installed Python environment and uploads it alongside the Electron SBOM.
 
 ## Documentation
 

@@ -39,10 +39,24 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
 
-      - name: Audit Python dependencies and generate CycloneDX SBOM
+      - name: Audit Python dependencies and generate license-complete CycloneDX SBOM
         run: |
-          python -m pip install --upgrade pip-audit
-          pip-audit -r requirements-dev.txt --format cyclonedx-json --output sbom-python.cdx.json
+          python -m venv .sbom-tools
+          .sbom-tools/bin/python -m pip install --upgrade pip-audit cyclonedx-bom
+          .sbom-tools/bin/pip-audit -r requirements-dev.txt
+          PYTHON_ENV="$(python -c 'import sys; print(sys.prefix)')"
+          .sbom-tools/bin/cyclonedx-py environment "$PYTHON_ENV" --gather-license-texts --spec-version 1.6 --output-format JSON --output-file sbom-python.cdx.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          bom = json.loads(Path('sbom-python.cdx.json').read_text(encoding='utf-8'))
+          components = bom.get('components', [])
+          missing = [item.get('name', '<unnamed>') for item in components if not item.get('licenses')]
+          if not components or missing:
+              raise SystemExit(f'Python SBOM is incomplete; components without license metadata: {missing}')
+          print(f'Python SBOM validated: {len(components)} components, all with license metadata.')
+          PY
 
       - name: Upload Python dependency SBOM
         uses: actions/upload-artifact@v4
