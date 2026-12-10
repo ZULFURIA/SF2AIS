@@ -43,14 +43,15 @@ commercial offer are still required.
   TCP 8000.
 - Windows Firewall and logon startup task scripts for Caddy.
 - Docker image allowlist includes the workspace API and project ACL modules.
-- Docker Compose publishes port 8000 on loopback only and drops container
-  capabilities.
+- Docker Compose publishes port 8000 on loopback only, uses a dedicated
+  bridge network with an explicit trusted host gateway for forwarded HTTPS,
+  drops container capabilities and enables no-new-privileges.
 
 ## Verification results
 
 | Check | Result |
 |---|---|
-| Full Python test suite | 119 passed, 11 subtests passed (10 Dec 2026) |
+| Full Python test suite | 120 passed, 11 subtests passed (10 Dec 2026) |
 | Python compileall | PASS |
 | Remote MCP Node syntax | PASS |
 | Remote MCP Node mock tests | 4/4 passed |
@@ -59,31 +60,33 @@ commercial offer are still required.
 | Caddy example validation | PASS |
 | Git whitespace/diff check | PASS |
 | Licensing document consistency | PASS; legal review and pricing schedule remain open |
-| Docker image build/runtime | BLOCKED — Docker Desktop Linux engine is not running |
-| GitHub Actions | CI workflow added for Python, Node, Docker build and Windows PowerShell syntax; execution NOT VERIFIED because account billing/spending restrictions previously prevented runner use |
-| External DNS/TLS | PARTIAL — DuckDNS A record verified against current public IP on 10 Dec 2026; Caddyfile validates for creodevo.duckdns.org; Caddy is not running, router forwarding is unverified, and TLS is not issued |
+| Docker image build/runtime | PASS — image built; isolated Compose container healthy; HTTPS proxy trust, authenticated MCP initialize, 9-tool least-privilege list, read/write/read-back, protected .env denial and unique OpenAPI operation IDs verified |
+| GitHub Actions | CI workflow prepared locally for Python, Node, Docker build/runtime proxy smoke tests and Windows PowerShell syntax; execution NOT VERIFIED because the current OAuth credential lacks workflow scope and prior runner use was blocked by account billing/spending restrictions |
+| External DNS/TLS | PARTIAL — local DDNS/probe tokens are present; `SF2AiS IP Probe` task is registered and last run succeeded; DuckDNS A record matched current public IP on 10 Dec 2026; local Caddyfile validates for creodevo.duckdns.org; Caddy is not running, router forwarding is unverified, and TLS is not issued |
 | Router forwarding | NOT VERIFIED — Firefly LAN address is 192.168.1.84; router rules are not confirmed |
-| Caddy process | NOT RUNNING — no Caddy service or logon task is registered; the two scoped inbound firewall rules for TCP 81/4444 are enabled; router forwarding and trusted TLS remain unverified |
+| Caddy process | NOT RUNNING — two scoped inbound firewall rules for TCP 81/4444 are enabled; a legacy enabled `SF2AiS Public Gateway` logon task still points to the stale `sf2ais-test.duckdns.org` Caddyfile and its last result is 1; the current Caddy task is not registered; router forwarding/TLS remain unverified |
 | Remote AI-client acceptance | NOT RUN — public HTTPS and a provisioned external AI identity are not ready |
 
-The 119-test suite includes the project-access tests, legacy workspace and
+The 120-test suite includes the project-access tests, legacy workspace and
 network tests, remote MCP API tests, protected-path checks, token revocation,
 upload/download and security battery. The four Node tests use a mock HTTP
 server; they are not proof of real external Firefly access.
 
 ## Required P0 acceptance steps
 
-1. **Update DuckDNS locally.** Run
-   Scripts/configure-duckdns.ps1 on the Firefly and enter the DuckDNS token
-   at its hidden prompt. The credential file is not imported into chat or
-   placed in a command line. The script stores the token only in the
-   gitignored data/config.json with a restricted Windows ACL.
+1. **DuckDNS and recurring IP probe — VERIFIED.** The local ignored
+   `data/config.json` contains the `creodevo` domain plus DDNS/probe tokens;
+   the A record matched the current public IP on 10 Dec 2026. The
+   `SF2AiS IP Probe` scheduled task is registered and its latest run returned
+   success (0). No token re-entry is needed.
 2. **Verify router forwarding.** Reserve the Firefly's current LAN address
    192.168.1.84. Forward external TCP 80 to host TCP 81 and external TCP
    443 to host TCP 4444. Do not forward port 8000, SSH, Docker or router admin.
-3. **Configure and start Caddy.** Validate Caddyfile, register the narrowly
-   scoped firewall rules after owner confirmation, then start Caddy. Confirm
-   a trusted certificate from an external network.
+3. **Resolve Caddy startup and verify TLS.** The current local Caddyfile
+   validates for creodevo.duckdns.org. A legacy enabled `SF2AiS Public Gateway`
+   task still points to the old sf2ais-test hostname; migrate or retire that
+   task before activation. Only start Caddy after router forwarding is
+   confirmed, then verify a trusted certificate from an external network.
 4. **Provision an AI identity.** Run
    integrations/remote-mcp/provision-ai-client.ps1 locally. The default
    scope is C:\CreoDevo and requires the explicit PROVISION-CREODEVO
@@ -105,9 +108,9 @@ server; they are not proof of real external Firefly access.
 8. **Revoke and retest.** Revoke the first test identity and verify the same
    external MCP client receives an authentication failure. Inspect audit
    metadata and confirm no token or file contents were logged.
-9. **Deployment test.** Start Docker Desktop and build/run the image, or
-   document a tested native Windows service deployment. Verify restart and
-   persistence before production.
+9. **Deployment test.** The Docker image and isolated Compose/MCP runtime
+   smoke test now pass. Still verify production restart/persistence, backup
+   and restore, and the native Windows service path before production.
 
 ## Remaining P1 work
 

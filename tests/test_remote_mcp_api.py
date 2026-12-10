@@ -244,3 +244,16 @@ def test_multiple_ai_client_identities_share_one_workspace_with_independent_revo
     assert revoked.status_code == 200
     assert client.get("/api/workspace/status", headers=auth(first_token)).status_code == 401
     assert client.get("/api/workspace/status", headers=auth(second_token)).status_code == 200
+
+
+def test_openapi_operation_ids_are_unique():
+    schema = main.app.openapi()
+    operation_ids = [
+        operation["operationId"]
+        for path_item in schema["paths"].values()
+        for method, operation in path_item.items()
+        if method in {"get", "post", "put", "patch", "delete", "options", "head"}
+        and isinstance(operation, dict)
+        and operation.get("operationId")
+    ]
+    assert len(operation_ids) == len(set(operation_ids))

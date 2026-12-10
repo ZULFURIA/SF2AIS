@@ -1,11 +1,13 @@
 # SF2AiS Network and HTTPS Setup
 
-## Existing hostname
+## Current hostname and DNS status
 
-The previously selected hostname is `sf2ais-test.duckdns.org`. The current
-DuckDNS A record no longer matches the Firefly's detected public IPv4 address.
-The DuckDNS token is not present in the current SF2AiS runtime configuration,
-so the DNS record cannot be corrected automatically yet.
+The active hostname is `creodevo.duckdns.org`. On 10 December 2026 its DuckDNS
+A record matched the Firefly's current public IPv4 address. The local ignored
+runtime config contains the DDNS and probe tokens, and the `SF2AiS IP Probe`
+scheduled task is registered with a successful latest run. DNS is therefore
+verified; Caddy is not running, router forwarding is not confirmed, and
+external HTTPS/TLS has not yet been verified.
 
 ## Update DuckDNS locally
 
@@ -20,7 +22,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\configure-duck
 ```
 
 The script prompts for the token with hidden input, updates the existing
-`sf2ais-test` DuckDNS record to the Firefly's current public IP, stores the
+`creodevo` DuckDNS record to the Firefly's current public IP, stores the
 token in the gitignored local `data/config.json`, and restricts that file's
 Windows ACL to the current user, SYSTEM and Administrators.
 
@@ -40,10 +42,10 @@ Create a local Caddyfile by copying Caddyfile.example and replacing the
 hostname with the confirmed DuckDNS name. Keep this host-specific Caddyfile
 local; it is gitignored.
 
-The example uses the existing hostname sf2ais-test.duckdns.org and is
+The example uses the existing hostname creodevo.duckdns.org and is
 configured for:
 
-- Hostname: `sf2ais-test.duckdns.org`
+- Hostname: `creodevo.duckdns.org`
 - Caddy HTTP listener: TCP 81
 - Caddy HTTPS listener: TCP 4444
 - Reverse proxy target: `127.0.0.1:8000`
@@ -86,13 +88,13 @@ router's manual port-forwarding page.
 
 After DuckDNS and router rules are updated:
 
-1. Confirm `sf2ais-test.duckdns.org` resolves to the Firefly's current public
+1. Confirm `creodevo.duckdns.org` resolves to the Firefly's current public
    IP.
 2. Confirm Caddy obtains a trusted TLS certificate.
-3. Open `https://sf2ais-test.duckdns.org/openapi.json` from an external
+3. Open `https://creodevo.duckdns.org/openapi.json` from an external
    network. Do not use port 8000 in the public URL.
 4. Connect the independent MCP client to
-   `https://sf2ais-test.duckdns.org/mcp`.
+   `https://creodevo.duckdns.org/mcp`.
 5. Run the remote MCP acceptance procedure in
    `Docs/REMOTE_MCP_ACCEPTANCE.md`.
 
@@ -111,5 +113,13 @@ After DNS and router forwarding are correct:
    starts at the current Windows user's logon.
 3. Run `Scripts/register-probe-task.ps1` to keep the DuckDNS A record current.
 
-Do not register or start the Caddy task until the DuckDNS record resolves to
-the current public IP and the router forwards to the current Firefly LAN IP.
+A legacy `SF2AiS Public Gateway` logon task currently remains enabled under
+`C:\Users\HP\.sf2ais-probe` and still points to the old
+`sf2ais-test.duckdns.org` Caddyfile. Its last task result is 1. Do not rely on
+that stale task. Before public activation, migrate it to the validated
+`C:\CreoDevo\SF2AIS\Caddyfile` or retire it, and ensure only one Caddy process
+is started.
+
+Do not register or start the current Caddy task until the DuckDNS record
+resolves to the current public IP and the router forwards to the current
+Firefly LAN IP.
