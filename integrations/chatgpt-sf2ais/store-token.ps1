@@ -10,7 +10,7 @@ if ($token.Length -lt 32) {
     throw "Token is too short. Create a dedicated SF2AiS per-client token first."
 }
 
-$root = Join-Path $env:LOCALAPPDATA "SF2AiS\ChatGPTPluginProfile"
+$root = Join-Path $env:LOCALAPPDATA "SF2AiS\AIClientProfiles"
 $credentialPath = Join-Path $root ($ProfileId + ".dpapi")
 New-Item -ItemType Directory -Path $root -Force | Out-Null
 

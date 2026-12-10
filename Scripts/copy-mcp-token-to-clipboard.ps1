@@ -3,7 +3,11 @@ param(
 )
 $ErrorActionPreference = "Stop"
 if ($ProfileId -notmatch '^[a-z0-9][a-z0-9-]{0,47}$') { throw "Invalid profile ID." }
-$credentialPath = Join-Path (Join-Path $env:LOCALAPPDATA "SF2AiS\ChatGPTPluginProfile") ($ProfileId + ".dpapi")
+$credentialPath = Join-Path (Join-Path $env:LOCALAPPDATA "SF2AiS\AIClientProfiles") ($ProfileId + ".dpapi")
+if (-not (Test-Path -LiteralPath $credentialPath)) {
+    $legacy = Join-Path (Join-Path $env:LOCALAPPDATA "SF2AiS\ChatGPTPluginProfile") ($ProfileId + ".dpapi")
+    if (Test-Path -LiteralPath $legacy) { $credentialPath = $legacy }
+}
 if (-not (Test-Path -LiteralPath $credentialPath -PathType Leaf)) { throw "Token profile not found." }
 
 $encrypted = [System.IO.File]::ReadAllText($credentialPath).Trim()
