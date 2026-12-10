@@ -1,5 +1,7 @@
 param(
-    [string]$Domain = "sf2ais-test"
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[a-z0-9-]{1,63}$')]
+    [string]$Domain
 )
 $ErrorActionPreference = "Stop"
 

@@ -1,105 +1,48 @@
-# SF2AiS Remote MCP — provider-independent AI access
+# SF2AiS Remote MCP Client Provisioning
 
-SF2AiS exposes a standards-based remote MCP Streamable HTTP endpoint. It is
-designed to work with any AI application or agent that supports remote
-Streamable HTTP MCP and bearer-token authentication. The AI provider may be
-free or paid, cloud-hosted or local; SF2AiS does not require a provider-specific
-API key or subscription.
+This integration provisions a separate bearer-token identity for one existing
+project folder. Each provider/client should receive its own profile and token.
 
-Provider account features and connector availability are controlled by each
-provider. Choose a client that supports remote MCP over HTTPS for the
-acceptance test. Do not purchase an AI subscription solely to test SF2AiS.
+## Preconditions
 
-## Connection
+- SF2AiS is running locally on the target machine.
+- The administrator has created or selected the intended project share.
+- The selected project folder exists on the server.
+- The remote HTTPS endpoint is configured and externally verified before an
+  AI client uses it over the internet.
 
-- Local backend: http://127.0.0.1:8000
-- Remote MCP endpoint: https://YOUR_HOSTNAME/mcp
-- Transport: MCP Streamable HTTP / JSON-RPC 2.0
-- Authentication: Authorization: Bearer <client-token>
-- Credential storage on Firefly: Windows DPAPI, current user profile
-- Workspace scope: one explicitly authorized CreoDevo share per client identity
+## Provision a dedicated identity
 
-Never send a client token over public HTTP, put it in a URL, commit it, or
-paste it into a chat message.
-
-## Provision a dedicated AI client identity
-
-Run locally on the Firefly:
+Run from the repository root. Supply the exact project folder on the server:
 
 ```powershell
-cd C:\CreoDevo\SF2AIS
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1 -ProfileId creodevo-workspace
+.\integrations\remote-mcp\provision-ai-client.ps1 -Folder "C:\Path\To\Your\Project" -ProfileId project-client
 ```
 
-The script defaults to the C:\CreoDevo workspace root and requires the
-explicit confirmation phrase PROVISION-CREODEVO. It prompts for local SF2AiS
-administrator credentials and uses them only against loopback
-127.0.0.1:8000.
+The script requires the explicit confirmation phrase
+`PROVISION-PROJECT`, prompts for administrator credentials, and uses those
+credentials only against the local loopback API. The token is stored with
+Windows DPAPI under the current user's local application data.
 
 Each AI provider/client must have its own profile ID and token. The provisioner
-can add separate client identities to the same existing share, provided that
-share already has the safe write gate and no CLI, IDE, tunnel or computer-use
-capabilities enabled. Example second profile:
+enables the share write gate only when safe, disables host CLI, IDE, Git writes,
+tunnels and computer-use, and grants the identity Read, Write, Upload and
+Download. Review the final permissions in the SF2AiS administrator interface.
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1 -ProfileId second-ai-client
+## Connect
+
+Use the public HTTPS MCP endpoint:
+
+```text
+https://YOUR_HOSTNAME/mcp
 ```
 
-The token is stored under
-%LOCALAPPDATA%\SF2AiS\AIClientProfiles\<profile-id>.dpapi using Windows
-DPAPI and restrictive ACLs. Tokens are never displayed by the provisioner.
+Configure the client to use Streamable HTTP and bearer-token authentication.
+Never send the token over public HTTP, place it in a URL, commit it, or paste
+it into a chat message.
 
-## Permissions
+## Revoke
 
-The remote identity receives only:
-- Project Read
-- Project Write
-- Upload
-- Download
-
-The provisioner explicitly disables:
-- Host CLI and process execution
-- IDE process access
-- Git stage, commit and push
-- Network tunnels
-- Computer-use observation and control
-- File deletion (there is no remote delete tool)
-
-The share remains bounded by SF2AiS protected-path rules. Paths such as .AI,
-.hermes, credential files, private keys, shared/datastore and SF2AiS/data
-are not exposed.
-
-## Use the token in an approved MCP client
-
-Retrieve a token locally without printing it:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\copy-mcp-token-to-clipboard.ps1 -ProfileId creodevo-workspace
-```
-
-Paste it only into the client's secure HTTPS bearer-token field, then clear
-the clipboard. Do not paste the token into this conversation.
-
-## Remote MCP tool surface
-
-- sf2ais_project_status
-- sf2ais_list_directory
-- sf2ais_search_project
-- sf2ais_read_file
-- sf2ais_write_file
-- sf2ais_create_directory
-- sf2ais_move_path
-- sf2ais_upload_file
-- sf2ais_download_file
-
-The remote endpoint does not advertise Git, CLI, IDE, GUI/computer-use,
-tunnel or delete tools. Permission checks are repeated server-side for every
-operation.
-
-## Acceptance
-
-Follow Docs/REMOTE_MCP_ACCEPTANCE.md after public HTTPS is available. Perform
-the acceptance through a free AI client that supports remote MCP, without
-Desktop Commander, Remote Desktop Commander, local stdio plugins or another
-local-machine connector. Then repeat the connection check with a second
-independent AI client using a distinct identity and token.
+Revoke the client identity in the SF2AiS administrator interface. The token
+must stop working immediately. Remove the corresponding local DPAPI profile
+only after the server-side identity has been revoked.

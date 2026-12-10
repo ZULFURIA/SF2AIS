@@ -1,14 +1,15 @@
 param(
-    [string]$Folder = "C:\CreoDevo",
-    [string]$ProfileId = "creodevo-workspace",
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$Folder,
+    [string]$ProfileId = "project-client",
     [string]$BaseUrl = "http://127.0.0.1:8000"
 )
 $ErrorActionPreference = "Stop"
 
-$workspaceRoot = [System.IO.Path]::GetFullPath("C:\CreoDevo").TrimEnd('\')
 $resolvedFolder = (Resolve-Path -LiteralPath $Folder -ErrorAction Stop).ProviderPath.TrimEnd('\')
-if (($resolvedFolder -ine $workspaceRoot) -and -not $resolvedFolder.StartsWith($workspaceRoot + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Share folder must be C:\CreoDevo or a subdirectory."
+if (-not (Test-Path -LiteralPath $resolvedFolder -PathType Container)) {
+    throw "The selected project folder must already exist."
 }
 if ($ProfileId -notmatch '^[a-z0-9][a-z0-9-]{0,47}$') { throw "Invalid profile ID." }
 $base = [Uri]$BaseUrl
@@ -26,15 +27,8 @@ Write-Output "Provisioning only this project scope: $resolvedFolder"
 Write-Output "Transport: remote HTTPS MCP; no Desktop Commander or local stdio plugin."
 Write-Output "Enabled: project read, write, upload and download."
 Write-Output "Disabled: host CLI, IDE, Git writes, tunnels, computer use and file deletion."
-if ($resolvedFolder -ieq $workspaceRoot) {
-    Write-Output "Protected directories and credential files remain blocked by SF2AiS path policy."
-    $approval = Read-Host "Sharing the CreoDevo root is broad. Type PROVISION-CREODEVO to continue"
-}
-else {
-    $approval = Read-Host "Type PROVISION-PROJECT to continue"
-}
-$expectedApproval = if ($resolvedFolder -ieq $workspaceRoot) { "PROVISION-CREODEVO" } else { "PROVISION-PROJECT" }
-if ($approval -cne $expectedApproval) { throw "Provisioning cancelled." }
+$approval = Read-Host "Confirm this exact project folder. Type PROVISION-PROJECT to continue"
+if ($approval -cne "PROVISION-PROJECT") { throw "Provisioning cancelled." }
 
 $null = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/openapi.json") -Method Get -TimeoutSec 5
 $credential = Get-Credential -Message "SF2AiS local administrator credentials (used only over loopback)"
@@ -77,7 +71,6 @@ if ($matches.Count -eq 1) {
 else {
     $shareBody = @{
         folder = $resolvedFolder
-        allow_workspace_root = ($resolvedFolder -ieq $workspaceRoot)
         workspace_write_enabled = $true
         cli_enabled = $false
         ide_enabled = $false

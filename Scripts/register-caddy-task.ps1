@@ -1,7 +1,12 @@
 param(
-    [string]$CaddyPath = "C:\Users\HP\AppData\Local\Microsoft\WinGet\Links\caddy.exe"
+    [string]$CaddyPath = ""
 )
 $ErrorActionPreference = "Stop"
+if (-not $CaddyPath) {
+    $caddyCommand = Get-Command caddy.exe -ErrorAction SilentlyContinue
+    if (-not $caddyCommand) { throw "Caddy was not found on PATH. Supply -CaddyPath with your local caddy.exe path." }
+    $CaddyPath = $caddyCommand.Source
+}
 $root = Split-Path -Parent $PSScriptRoot
 $caddyfile = Join-Path $root "Caddyfile"
 if (-not (Test-Path -LiteralPath $CaddyPath -PathType Leaf)) { throw "Caddy binary not found: $CaddyPath" }

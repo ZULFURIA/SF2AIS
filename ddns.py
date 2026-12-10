@@ -11,8 +11,8 @@ import urllib.parse
 
 
 def update_duckdns(domain: str, token: str, ip: str):
-    """domain is just the subdomain part, e.g. 'wayne-debug' for
-    wayne-debug.duckdns.org - matches what you'd register at duckdns.org."""
+    """domain is just the subdomain part, e.g. 'my-sf2ais' for
+    my-sf2ais.duckdns.org - matches what you'd register at duckdns.org."""
     url = "https://www.duckdns.org/update?" + urllib.parse.urlencode({
         "domains": domain, "token": token, "ip": ip,
     })

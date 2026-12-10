@@ -221,13 +221,13 @@ def desktop_audit(limit: int = 100, admin: str = Depends(core.admin_auth)):
 async def desktop_create_share(request: Request, admin: str = Depends(core.admin_auth)):
     data = await request.json()
     folder = Path(str(data.get("folder", ""))).resolve()
-    workspace_root = Path(r"C:\CreoDevo").resolve()
+    workspace_root = Path(os.environ.get("SF2AIS_WORKSPACE_ROOT") or Path.home()).expanduser().resolve()
     try:
         folder.relative_to(workspace_root)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Project shares must be inside C:\\CreoDevo.")
+        raise HTTPException(status_code=400, detail="Project shares must be inside the configured SF2AiS workspace root.")
     if folder == workspace_root and data.get("allow_workspace_root") is not True:
-        raise HTTPException(status_code=400, detail="Sharing the full CreoDevo root requires an explicit allow_workspace_root flag.")
+        raise HTTPException(status_code=400, detail="Sharing the entire configured workspace root requires explicit owner approval.")
     folder.mkdir(parents=True, exist_ok=True)
     config = _config()
     share = {

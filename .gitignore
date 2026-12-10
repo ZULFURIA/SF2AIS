@@ -23,10 +23,12 @@ venv/
 /resources/cua-driver/
 /third_party/cua-release/
 /data/cua-driver/
-# Firefly and workstation-local credentials/configuration (never commit)
+# Per-deployment local credentials/configuration (never commit)
 /.sf2ais-probe/config.json
 **/.sf2ais-probe/config.json
 /test-share/
+/shared_files/*
+!/shared_files/.gitkeep
 # Local-only Python environments, test state and generated artifacts
 .venv-cua/
 .pytest_cache/

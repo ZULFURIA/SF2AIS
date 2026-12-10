@@ -1,51 +1,44 @@
 # SF2AiS Desktop Access — ChatGPT Desktop local plugin
 
-This package provides a local stdio MCP connection from the ChatGPT desktop app to the existing Desktop Commander installation.
+This optional package provides a local stdio MCP connection to a separately
+installed Desktop Commander source tree.
 
-## What it does
+## Configure the local installation
 
-- Uses the installed source at `C:\\CreoDevo\\.AI\\DesktopCommanderMCP`.
-- Launches the MCP server locally through `launcher.mjs`.
-- Uses a dedicated profile under `%LOCALAPPDATA%\\SF2AiS\\ChatGPTDesktopPluginProfile`.
-- Restricts Desktop Commander's filesystem tools to `C:\\CreoDevo`.
-- Disables optional Desktop Commander telemetry for this dedicated profile.
-- Leaves the existing Desktop Commander profile and remote Desktop Commander connection untouched.
+Set these user environment variables before launching the ChatGPT desktop
+client:
+
+- `DESKTOP_COMMANDER_ROOT`: absolute path to the Desktop Commander source
+  checkout containing `dist/index.js`.
+- `SF2AIS_WORKSPACE_ROOT`: absolute path to the single directory that the
+  dedicated Desktop Commander profile may access.
+
+The launcher refuses to start if either path is missing, not absolute or does
+not exist. It creates a dedicated profile under the current user's local
+application data, limits filesystem tools to the configured workspace root,
+and disables optional telemetry for that profile.
 
 ## Important security boundary
 
-Desktop Commander's `allowedDirectories` setting restricts filesystem tools, **not terminal commands**. The MCP server includes terminal/process tools; a command can therefore access locations outside the filesystem allowlist. This plugin is not a sandbox. Treat command execution as privileged and approve only commands you intend to run. Use SF2AiS Docker sandboxing for untrusted or AI-generated commands once that workflow has passed its own acceptance tests.
+Desktop Commander's `allowedDirectories` setting restricts filesystem tools,
+**not terminal commands**. The MCP server includes terminal/process tools; a
+command can therefore access locations outside the filesystem allowlist.
+This plugin is not a sandbox. Treat command execution as privileged and use
+SF2AiS Docker sandboxing for untrusted or AI-generated commands.
 
-The dedicated profile refuses to start if its filesystem allowlist or telemetry setting has been weakened.
+The dedicated profile refuses to start if its filesystem allowlist or
+telemetry setting has been weakened.
 
-## Install as a private personal marketplace plugin
+## Install as a private local plugin
 
-The personal marketplace is stored at:
+Copy this directory into the ChatGPT Desktop personal plugin marketplace
+using the installation instructions for your ChatGPT client. The manifest
+uses the Node executable available on the user's PATH.
 
-`%USERPROFILE%\\.agents\\plugins\\marketplace.json`
+This is a desktop-only local plugin. It does not provide access from ChatGPT
+web or mobile, and successful local MCP startup does not prove account-plan
+availability. Verify discovery and invocation in the actual desktop client.
 
-Copy this plugin directory to:
-
-`%USERPROFILE%\\.agents\\plugins\\sf2ais-desktop-commander`
-
-Add this entry to the marketplace:
-
-```json
-{
-  "name": "creodevo-local-tools",
-  "interface": { "displayName": "CreoDevo Local Tools" },
-  "plugins": [
-    {
-      "name": "sf2ais-desktop-commander",
-      "source": { "source": "local", "path": "./sf2ais-desktop-commander" },
-      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
-      "category": "Developer Tools"
-    }
-  ]
-}
-```
-
-Restart ChatGPT Desktop, open Plugins, choose the personal marketplace, and install **SF2AiS Desktop Access**. This is a desktop-only local plugin and does not provide access from ChatGPT web or mobile.
-
-Availability of local MCP plugins depends on the ChatGPT desktop client and account plan. Successful local MCP startup does not itself prove that a Free account can use the plugin; verify that in the actual ChatGPT Desktop account.
-
-Public submission of desktop-only local MCP plugins is a separate process and is limited to approved partners. This package is intended for private local testing only.
+Public submission of desktop-only local MCP plugins is a separate process
+and may be limited to approved partners. This package is intended for private
+local testing.

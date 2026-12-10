@@ -1,5 +1,7 @@
 # SF2AiS Acceptance Report
 
+> Historical implementation snapshot. For current release gates and verified test results, see `Docs/RELEASE_READINESS_STATUS.md`.
+
 **Project:** SF2AiS — Universal AI/Human HTTP Gateway
 **Version:** 1.1.3
 **Status:** CORE IMPLEMENTATION COMPLETE — per-identity project permissions and Windows desktop packaging are implemented; production release remains gated by external-network, manual acceptance and security checks.
@@ -163,7 +165,7 @@ This assignment therefore pursued **Route A** (direct Desktop Commander → Chat
 
 **Development (single machine):**
 ```powershell
-cd C:\CreoDevo\SF2AIS
+cd /path/to/SF2AIS
 python -m venv .venv && .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env        # configure
