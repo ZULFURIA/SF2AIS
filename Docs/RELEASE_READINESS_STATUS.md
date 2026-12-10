@@ -44,9 +44,9 @@ verification. Legal and commercial publication requirements also remain.
 | PowerShell syntax | 15 project scripts parsed successfully; drive-root provisioning regression checks passed |
 | Caddy example validation | Passed |
 | Docker image build | Passed |
-| Isolated Docker Compose runtime | Healthy; proxy trust, MCP initialize, least-privilege tool list, read/write/read-back and protected-path denial verified |
+| Isolated Docker Compose runtime | Healthy; proxy trust, MCP initialize, least-privilege tool list, read/write/read-back and protected-path denial verified; Compose now rebuilds from the current checkout instead of reusing a stale fixed tag |
 | Git whitespace/diff checks | Passed |
-| GitHub Actions | Run #11 passed all three jobs: Python/Node/Docker, Windows PowerShell and Electron desktop audit/build; license-complete Python SBOM validation is added in the next review revision (10 Dec 2026) |
+| GitHub Actions | Run #13 passed all three jobs: Python/Node/Docker, Windows PowerShell and Electron desktop audit/build; the Compose stale-image regression is added in this review revision (10 Dec 2026) |
 | External HTTPS deployment | DuckDNS matched current public IP; Let's Encrypt certificate trusted; external HTTP redirects to HTTPS; OpenAPI returned 200; unauthenticated MCP returned 401 (10 Dec 2026) |
 | Persistent Caddy startup | Current Caddy logon task registered; obsolete legacy gateway task disabled |
 | Clean-clone portability | Fresh separate Windows checkout installed pinned Python dev dependencies, passed 120 Python tests + 11 subtests, compileall, Node syntax checks and first-run setup smoke test |
@@ -57,7 +57,7 @@ verification. Legal and commercial publication requirements also remain.
 | Electron npm audit | Zero vulnerabilities at all severity levels in the locked clean-clone dependency tree; glob, minimatch and tar are explicitly overridden to audited versions |
 | Electron Windows packaging | Windows x64 unpacked desktop build completed locally with Electron 45.7.0 and electron-builder 26.18.1; no code-signing certificate is configured, so signing is skipped |
 | Electron startup smoke | Packaged app main process launched with an isolated empty profile and initialized its user-data directories without loading deployment credentials |
-| Electron CI acceptance | Dedicated Windows CI job passed on run #11: locked npm ci, zero-vulnerability npm audit, Electron SBOM upload and Windows x64 packaging |
+| Electron CI acceptance | Dedicated Windows CI job passed on run #13: locked npm ci, zero-vulnerability npm audit, Electron SBOM upload and Windows x64 packaging |
 
 These are development-machine results, not a certification of any operator's
 deployment or public endpoint. External MCP reachability and unauthenticated
