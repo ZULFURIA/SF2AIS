@@ -34,7 +34,7 @@ prevent acceptance through another compatible provider.
 
 ## MCP connection
 
-- URL: https://<confirmed-hostname>/mcp
+- URL: https://creodevo.duckdns.org/mcp
 - Transport: Streamable HTTP
 - Authentication: Authorization: Bearer <client-token>
 - Protocol: JSON-RPC 2.0 / MCP tools
