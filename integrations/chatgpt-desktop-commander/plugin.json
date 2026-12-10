@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sf2ais-desktop-commander",
   "version": "0.1.0",
-  "description": "Local Windows development workspace access through Desktop Commander, scoped to CreoDevo file operations.",
+  "description": "Legacy fallback only. New development integrations should use SF2AiS Local Tools.",
   "author": {
     "name": "CreoDevo"
   },
@@ -16,8 +16,8 @@
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "SF2AiS Desktop Access",
-        "shortDescription": "Local Windows development tools",
+        "displayName": "SF2AiS Desktop Commander (Legacy)",
+        "shortDescription": "Legacy DC-backed local tools",
         "longDescription": "Starts the installed Desktop Commander MCP server locally from ChatGPT Desktop. Filesystem operations are restricted to C:\\CreoDevo, but terminal commands are not sandboxed by this allowlist and may access other host paths. Use only trusted commands. This local plugin works only in ChatGPT Desktop, not web or mobile.",
         "developerName": "CreoDevo",
         "category": "Developer Tools",
@@ -27,7 +27,7 @@
           "Run local commands"
         ],
         "defaultPrompt": [
-          "Use SF2AiS Desktop Access for approved work inside C:\\CreoDevo."
+          "Legacy fallback only. Prefer SF2AiS Local Tools; the old Desktop Commander backend has unrestricted host command execution."
         ]
       }
     }

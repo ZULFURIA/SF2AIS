@@ -207,6 +207,8 @@ async def router_mapping_renewal_loop():
             logging.exception("Sf2AiS router mapping renewal failed")
 
 
+PROBE_DIST_DIR = Path(__file__).parent / "probe-app" / "dist"
+
 app = FastAPI(
     title=APP_NAME,
     description="Secure HTTP workspace bridge for browser-based AI clients.",
@@ -484,7 +486,7 @@ def share_auth(
                     break
             if match:
                 break
-        if not match or not client_match:
+        if not match or not client_match or client_match.get("revoked_at"):
             raise HTTPException(status_code=401, detail="Invalid or revoked AI client token.")
     else:
         if credentials is None:
@@ -1952,7 +1954,7 @@ def probe_desktop_app(
     if arch not in {"x64", "arm64"}:
         raise HTTPException(status_code=400, detail="Unsupported architecture. Use x64 or arm64.")
 
-    dist_dir = Path(__file__).parent / "probe-app" / "dist"
+    dist_dir = PROBE_DIST_DIR
     try:
         desktop_package = json.loads((Path(__file__).parent / "probe-app" / "package.json").read_text(encoding="utf-8"))
         version = desktop_package["version"]
@@ -2009,9 +2011,16 @@ def require_project_permission(share: dict, path: str, action: str):
         return
     if action in ("write", "upload") and not share.get("workspace_write_enabled", False):
         raise HTTPException(status_code=403, detail="The administrator has disabled project write access for this share.")
-    if action == "write" and not token_permissions.get("write", False):
+    # Granular project_access is authoritative when present. Legacy broad tokens
+    # continue to use their historical top-level read/write capability flags.
+    granular = isinstance(token_permissions.get("project_access"), dict)
+    if not granular and action in ("write", "upload") and not token_permissions.get("write", False):
         raise HTTPException(status_code=403, detail="This AI identity has no write capability.")
-    if not project_access_module.is_allowed(token_permissions, path, action):
+    try:
+        allowed = project_access_module.is_allowed(token_permissions, path, action)
+    except ValueError:
+        allowed = False
+    if not allowed:
         raise HTTPException(status_code=403, detail="This AI identity is not permitted to %s this project path." % action)
 
 
@@ -2521,6 +2530,10 @@ async def ide_workspace_move(request: Request, share: dict = Depends(share_auth)
         data = await request.json()
         require_workspace_write(share, data.get("source", ""), "write")
         require_workspace_write(share, data.get("destination", ""), "write")
+        if share.get("_client_id"):
+            source_path = workspace_module.resolve_path(share, data.get("source", ""), allow_root=False)
+            if source_path.is_dir():
+                raise HTTPException(status_code=403, detail="AI client identities may move files, not directories.")
         result = workspace_module.move_path(share, data.get("source", ""), data.get("destination", ""))
         audit_event("ide.move", share, request, result["source"], {"destination": result["destination"]})
         return result
@@ -2617,6 +2630,10 @@ async def workspace_move(request: Request, share: dict = Depends(share_auth)):
         data = await request.json()
         require_workspace_write(share, data.get("source", ""), "write")
         require_workspace_write(share, data.get("destination", ""), "write")
+        if share.get("_client_id"):
+            source_path = workspace_module.resolve_path(share, data.get("source", ""), allow_root=False)
+            if source_path.is_dir():
+                raise HTTPException(status_code=403, detail="AI client identities may move files, not directories.")
         result = workspace_module.move_path(share, data.get("source", ""), data.get("destination", ""))
         audit_event("workspace.move", share, request, result["source"], {"destination": result["destination"]})
         return result
@@ -2626,6 +2643,8 @@ async def workspace_move(request: Request, share: dict = Depends(share_auth)):
 
 @app.delete("/api/workspace/path")
 def workspace_delete(path: str, request: Request, share: dict = Depends(share_auth)):
+    if share.get("_client_id"):
+        raise HTTPException(status_code=403, detail="AI client identities cannot delete workspace paths.")
     require_workspace_write(share, path, "write")
     try:
         result = workspace_module.delete_path(share, path)
@@ -4854,3 +4873,8 @@ async def record_monitor_event(request: Request, admin: str = Depends(admin_auth
     _publish(session_id, event)
     audit_event("monitor.activity", None, request, path="/api/monitor/events", detail=event)
     return JSONResponse({"event": event}, status_code=201)
+
+
+# Project-scoped HTTP workspace API and remote MCP transport.
+from workspace_api import router as workspace_api_router
+app.include_router(workspace_api_router)

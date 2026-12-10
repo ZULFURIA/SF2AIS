@@ -12,10 +12,11 @@ MAX_TREE_DEPTH = 5
 EXCLUDED_DIRS = {
     ".git", ".hg", ".svn", ".venv", "venv", "node_modules",
     "__pycache__", ".pytest_cache", ".mypy_cache", ".next",
+    ".ai", ".hermes", ".cargo", ".gnupg", ".config", ".local",
 }
 PROTECTED_NAMES = {
     ".env", ".env.local", ".env.production", ".npmrc", ".pypirc", ".netrc",
-    "id_rsa", "id_ed25519", "authorized_keys", "credentials", "credentials.json",
+    "id_rsa", "id_ed25519", "gitssh", "authorized_keys", "credentials", "credentials.json",
     "secrets", "secrets.json", ".aws", ".ssh", ".kube", ".docker",
 }
 PROTECTED_SUFFIXES = {".pem", ".p12", ".pfx", ".key", ".kdb", ".keystore"}
@@ -47,6 +48,12 @@ def _is_link(path: Path) -> bool:
 
 def is_protected_path(relative: str) -> bool:
     parts = PurePosixPath(relative).parts
+    lower_parts = tuple(part.casefold() for part in parts)
+    for index in range(max(0, len(lower_parts) - 1)):
+        if lower_parts[index:index + 2] == ("shared", "datastore"):
+            return True
+    if len(lower_parts) >= 2 and lower_parts[0] == "sf2ais" and lower_parts[1] == "data":
+        return True
     for part in parts:
         lower = part.lower()
         if lower in PROTECTED_NAMES or lower in EXCLUDED_DIRS or lower.startswith(".env"):

@@ -41,5 +41,3 @@ FILES OR SYSTEMS TO A NETWORK USING THIS SOFTWARE.
 
 Any use in violation of Section 1 automatically terminates your rights under
 this license until commercial permission is obtained.
-EOF
-echo done

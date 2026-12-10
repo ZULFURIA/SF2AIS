@@ -237,3 +237,26 @@ The Firefly's current private LAN address and adapter MAC were recorded during t
 - ChatGPT Free compatibility. SF2AiS provides REST/browser workflows, not a remote MCP server. The ChatGPT Desktop Commander plugin in this repository is local stdio only and does not establish ChatGPT web/mobile access.
 
 **Assessment:** Local authenticated HTTP gateway and one-shot Docker CLI are tested and passing. Do not call SF2AiS externally accepted or production-ready until the stale router destination is corrected and independent external AI/browser acceptance is completed.
+
+## 17. Remote HTTP/MCP integration update ? 2026-12-10
+
+This update supersedes the 2026-11-13 ChatGPT integration statement above.
+SF2AiS now contains a native remote Streamable HTTP MCP endpoint at POST
+/mcp, using per-identity bearer tokens and the project access policy. The
+remote MCP tool list is limited to status, listing, search, read, write,
+directory creation, file move, upload and download. It does not expose
+deletion, host CLI, Git writes, IDE process access, tunnels or computer-use.
+
+The dedicated CreoDevo provisioning helper stores the client token with
+Windows DPAPI and grants only Read, Write, Upload and Download. It does not
+install or require the optional local stdio bridge for the required test.
+
+Current verification: 118 Python tests and 11 subtests passed; four Node
+bridge mock tests passed; Python compile, PowerShell parsing, Docker Compose
+configuration and Caddy example validation passed. Docker image build is
+blocked because the Docker Desktop engine is not running.
+
+The required independent HTTPS/MCP test has not passed. DuckDNS is stale,
+the router mappings are unverified, Caddy is not running, and a dedicated
+CreoDevo identity has not yet been provisioned. The current authoritative
+status and exact remaining gates are in Docs/RELEASE_READINESS_STATUS.md.

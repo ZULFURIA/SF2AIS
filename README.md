@@ -37,7 +37,7 @@ SF2AiS provides an authenticated gateway to selected project folders on your own
 | Permission | Controls |
 |---|---|
 | Read | Browse folders and read file contents |
-| Write | Create, edit, move and delete project files |
+| Write | Create, edit and move allowed project files. AI client identities cannot delete paths. |
 | Upload | Send a file into an allowed project path |
 | Download | Download a file from an allowed project path |
 | Deny | Block access at this path and all descendants, overriding inherited grants |
@@ -51,6 +51,42 @@ The project-level **Workspace write** switch is an additional administrator-cont
 - CLI can read/write the mounted project as a whole. To prevent it bypassing path-level restrictions, CLI is available to a client only when the client has unrestricted root Read, Write, Upload and Download permissions and no path overrides.
 - Git operations are repository-wide. They are disabled for clients with path-specific overrides.
 - A legacy admin-managed connection/session API exists, but it is separate from the per-project client-token system. Creating and approving those requests requires administrator authentication. Windows Hello/passkeys, biometric approval, authenticator-app TOTP, recovery codes and trusted-device auto-accept are not integrated into either client-token issuance or that approval API.
+
+## Remote HTTPS / MCP access
+
+SF2AiS also exposes a remote Streamable HTTP MCP endpoint for browser-based AI
+clients and MCP clients. The supported endpoint is:
+
+- Local backend: http://127.0.0.1:8000
+- Remote MCP: https://YOUR_HOSTNAME/mcp
+- Authentication: Authorization: Bearer <client-token>
+- Transport: HTTPS with JSON-RPC 2.0 / MCP Streamable HTTP
+
+The remote MCP identity is separate from Desktop Commander and does not need
+a local plugin, stdio process, or local-machine connector. The remote tool
+surface is limited to project status, directory listing, search, file read,
+file write, directory creation, file move, upload and download. It does not
+expose file deletion, host CLI, Git writes, IDE process access, tunnels,
+computer-use or GUI control.
+
+The recommended Firefly identity is provisioned locally with:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\chatgpt-sf2ais\provision-chatgpt-client.ps1
+
+The script defaults to the CreoDevo root, requires explicit confirmation,
+prompts for administrator credentials over loopback, and stores the
+one-time client token using Windows DPAPI. Protected paths such as .AI,
+.hermes, private keys, shared/datastore and SF2AIS/data remain excluded.
+
+The local stdio bridge in integrations/chatgpt-sf2ais is optional legacy
+development tooling and is not used for the remote acceptance test. The
+required test must connect directly to the HTTPS /mcp endpoint without
+Desktop Commander or another local-machine connector.
+
+Remote acceptance is not yet complete. It requires a current DuckDNS record,
+router forwarding, a trusted Caddy TLS certificate, a dedicated client
+identity, and the external read/write/read-back/revocation test described in
+Docs/REMOTE_MCP_ACCEPTANCE.md.
 
 ## Start the server
 

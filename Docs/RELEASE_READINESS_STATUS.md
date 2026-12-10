@@ -1,49 +1,116 @@
 # SF2AiS Release Readiness Status
 
-_Updated: 2026-11-13_
+_Updated: 10 December 2026_
 
-## Current implementation
+## Release decision
 
-- Electron desktop package version: 1.1.3.
-- FastAPI backend and shared desktop/web renderer are in the repository.
-- Project shares created by the desktop app use per-client token authentication; legacy Basic-auth shares remain supported for compatibility.
-- Each connected AI/user identity has its own revocable token and starts with no project-file access.
-- Read, Write, Upload, Download and Deny are separately configurable at project root and through relative file/folder overrides.
-- Server-side checks protect workspace and IDE file operations, browser workspace operations, uploads and downloads.
-- CLI requires unrestricted root permissions and no path overrides; repository-wide Git operations are blocked when path-specific rules exist.
-- The legacy administrator-managed connection/session API is separate from per-project client-token issuance. Passkeys, biometric approval, TOTP authenticator apps, recovery codes and trusted-device auto-accept are not integrated.
-- Startup and operations documentation has been updated to describe the current behavior and known limitations.
+**NOT READY FOR BETA RELEASE.** The project-access branch and remote HTTP MCP
+work are being integrated in the dedicated feature branch
+`feat/sf2ais-beta-integration`. Local automated tests are passing, but the
+user's required independent HTTPS/MCP access test has not yet been completed.
 
-## Verification completed
+## Implemented and locally verified
 
-- Full backend test suite: **108 passed, 2 warnings, 11 subtests passed**.
-- Python compile check: main.py, project_access.py, workspace.py and computer_use_manager.py passed.
-- JavaScript syntax checks: probe-app/main.js, probe-app/preload.js and probe-app/renderer/app.js passed.
-- Electron packaging: npm run build:dir and npm run build:win completed successfully with electron-builder 24.13.3 / Electron 31.7.7, product version 1.1.3. Windows x64 and ARM64 unpacked builds, NSIS installers and portable executables were generated.
-- The current packaged Electron app launched successfully from the isolated test profile and rendered the current interface.
-- Fresh desktop and server interface screenshots were captured under Docs/Images and referenced near the top of README.md.
-- Older generated installers and unpacked builds were removed from probe-app/dist before the current rebuild. Only 1.1.3 Windows installers and portable executables remain there. The installed Windows application was not touched.
+- Per-identity project tokens with SHA-256 hashes at rest and revocation.
+- Per-identity Read, Write, Upload and Download permissions, including
+  path-specific allow/deny rules.
+- Protected path handling for credentials, private keys, hidden agent state,
+  shared/datastore and SF2AIS/data.
+- Share-level write master gate plus per-identity permission enforcement.
+- Remote Streamable HTTP MCP endpoint at `POST /mcp`.
+- Remote MCP tools for project status, listing, search, file read/write,
+  directory creation, file move, upload and download.
+- No remote MCP tools for deletion, host CLI, Git writes, IDE process access,
+  tunnels, computer use or GUI control.
+- AI REST identities are also denied path deletion and directory moves.
+  File moves remain share-scoped and permission-checked.
+- Metadata-only audit events; tokens and file contents are not returned by
+  the audit API.
+- Windows DPAPI client provisioning, hidden local administrator credential
+  prompt, secure token storage and local clipboard helper.
+- DuckDNS update and recurring local IP probe scripts.
+- Caddy example configured for host TCP 81/4444 and reverse proxy to
+  loopback TCP 8000.
+- Windows Firewall and logon startup task scripts for Caddy.
+- Docker image allowlist includes the workspace API and project ACL modules.
+- Docker Compose publishes port 8000 on loopback only and drops container
+  capabilities.
 
-## Warnings
+## Verification results
 
-- pytest reports an unknown asyncio_default_fixture_loop_scope configuration option in the currently selected Python environment.
-- Starlette reports that its TestClient integration with httpx is deprecated and recommends httpx2.
+| Check | Result |
+|---|---|
+| Full Python test suite | 118 passed, 11 subtests passed (10 Dec 2026) |
+| Python compileall | PASS |
+| Remote MCP Node syntax | PASS |
+| Remote MCP Node mock tests | 4/4 passed |
+| PowerShell syntax parsing | 8 scripts passed |
+| Docker Compose configuration | PASS |
+| Caddy example validation | PASS |
+| Git whitespace/diff check | PASS |
+| Docker image build/runtime | BLOCKED — Docker Desktop Linux engine is not running |
+| GitHub Actions | NOT VERIFIED — prior workflow attempts were blocked by account billing/spending restrictions |
+| External DNS/TLS | BLOCKED — existing DuckDNS A record is stale; token not present in local runtime configuration |
+| Router forwarding | NOT VERIFIED — current Firefly LAN IP is 192.168.1.84; old router notes referenced 192.168.1.79 |
+| Caddy service | NOT RUNNING — example validates, but public DNS and router forwarding are not ready |
+| Remote MCP acceptance | NOT RUN — no public HTTPS endpoint or provisioned CreoDevo identity yet |
 
-## Remaining release gates
+The 118-test suite includes the project-access tests, legacy workspace and
+network tests, the remote MCP API tests, protected-path checks, token
+revocation, upload/download and security battery. The four Node tests use a
+mock HTTP server; they are not proof of real external Firefly access.
 
-1. Complete a manual visual and functional acceptance review of project creation, per-identity root permissions, path overrides, Deny inheritance, save/reload and revocation.
-2. Complete external HTTPS testing from a genuinely separate network; local loopback checks do not prove public reachability.
-3. Repeat the live CLI sandbox smoke test after any final backend changes. Docker Engine 29.9.2 and the sf2ais-workbench:latest linux/amd64 image are currently available; prior live sandbox acceptance is recorded in the acceptance report.
-4. Complete a production security review of configuration, token lifecycle, reverse proxy/TLS, sandbox isolation, backups and audit retention.
-5. Review the final Git staging area for secrets, local data, virtual environments, generated installers and accidental backup files before commit.
+## Required P0 acceptance steps
 
-## Repository presentation
+1. **Update DuckDNS locally.** Run
+   `Scripts/configure-duckdns.ps1` on the Firefly and enter the DuckDNS token
+   at its hidden prompt. Never paste the token into chat or a command line.
+2. **Verify router forwarding.** Reserve the Firefly's current LAN address
+   `192.168.1.84`. Forward external TCP 80 to host TCP 81 and external TCP
+   443 to host TCP 4444. Do not forward port 8000, SSH, Docker or router admin.
+3. **Configure and start Caddy.** Copy `Caddyfile.example` to a local
+   `Caddyfile`, confirm the hostname, validate it, register the narrowly
+   scoped firewall rules, then start Caddy. Confirm a trusted certificate.
+4. **Provision the CreoDevo identity.** Run
+   `integrations/chatgpt-sf2ais/provision-chatgpt-client.ps1` locally. The
+   default scope is `C:\CreoDevo` and requires the explicit
+   `PROVISION-CREODEVO` confirmation. The identity receives only Read,
+   Write, Upload and Download. Keep host CLI, IDE, Git writes, tunnels,
+   computer-use and deletion disabled.
+5. **Connect independently.** Configure ChatGPT's remote MCP/HTTPS surface
+   with `https://sf2ais-test.duckdns.org/mcp` and the bearer token stored in
+   the DPAPI profile. The token must be entered only into secure connector
+   credentials, never chat.
+6. **Perform the acceptance procedure.** Follow
+   `Docs/REMOTE_MCP_ACCEPTANCE.md` from the external ChatGPT browser/MCP
+   surface. Do not use Desktop Commander, Remote Desktop Commander, a local
+   stdio plugin, or another local-machine connector for acceptance operations.
+7. **Revoke and retest.** Revoke the test identity and verify the same
+   external MCP client receives an authentication failure. Inspect audit
+   metadata and confirm no token or file contents were logged.
+8. **Deployment test.** Start Docker Desktop and build/run the image, or
+   document a tested native Windows service deployment. Verify restart and
+   persistence before production.
 
-- README.md places the project banner and two interface screenshots before the main description and documentation.
-- GitHub repository social-preview artwork is a separate repository setting and is not changed by README content alone.
+## Remaining P1 work
 
-## Release assessment
+- Validate Caddy's trusted-proxy handling against the actual Windows native
+  service deployment and the optional Docker deployment.
+- Run the Docker image build and container restart/persistence test.
+- Pin runtime dependencies, generate an SBOM and review third-party licences.
+- Review the CUA upstream submodule and vendor payload separately; do not
+  expose computer-use capabilities through the remote MCP identity.
+- Reconcile desktop installer version metadata and release artifacts.
+- Restore/verify GitHub Actions after the account billing restriction is
+  resolved.
+- Complete backup/restore, audit rotation and concurrency tests.
+- Perform an external security review before broad public exposure.
 
-**Not yet declared production-ready.** Automated tests, source syntax checks, Windows packaging and an isolated packaged-app launch pass. Manual acceptance, live sandbox validation, external-network validation and the remaining security review are still required before a production release.
+## Acceptance boundary
 
-No commit or push is recorded in this status document until the final Git operations are verified.
+The required success criterion is ChatGPT accessing the actual Firefly and
+CreoDevo workspace through SF2AiS over browser/HTTP/HTTPS/MCP only, with no
+Desktop Commander or other local-machine plugin/connector. Local tests and
+mock MCP tests are necessary but do not satisfy that criterion.
+
+Do not mark SF2AiS beta-ready until all P0 acceptance steps pass.

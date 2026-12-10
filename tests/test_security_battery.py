@@ -33,16 +33,12 @@ config = {
 os.makedirs("./data/security-share", exist_ok=True)
 open("./data/security-share/hello.txt", "w").write("hello world")
 
-# Patch load_config/save_config for the whole test.
-main.load_config = lambda: config
-main.save_config = lambda cfg: None
-
 @pytest.fixture()
-def client():
+def client(monkeypatch):
     os.makedirs("./data/security-share", exist_ok=True)
     open("./data/security-share/hello.txt", "w").write("hello world")
-    main.load_config = lambda: config
-    main.save_config = lambda cfg: None
+    monkeypatch.setattr(main, "load_config", lambda: config)
+    monkeypatch.setattr(main, "save_config", lambda cfg: None)
     with TestClient(main.app) as c:
         yield c
 

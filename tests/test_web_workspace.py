@@ -67,8 +67,11 @@ def test_workspace_assets_are_served_from_the_desktop_renderer(monkeypatch):
     assert 'location.assign("/dashboard"' not in adapter_js.text
 
 
-def test_desktop_installer_route_serves_exact_windows_architecture(monkeypatch):
+def test_desktop_installer_route_serves_exact_windows_architecture(monkeypatch, tmp_path):
     client = _admin_client(monkeypatch)
+    artifact = tmp_path / "SF2AiS-Desktop-Setup-1.1.3-x64.exe"
+    artifact.write_bytes(b"MZ" + (b"test-installer" * 100000))
+    monkeypatch.setattr(main, "PROBE_DIST_DIR", tmp_path)
 
     response = client.get("/probe/desktop-app/windows?arch=x64")
 
