@@ -42,8 +42,12 @@ Create a local Caddyfile by copying Caddyfile.example and replacing the
 hostname with the confirmed DuckDNS name. Keep this host-specific Caddyfile
 local; it is gitignored.
 
-The example uses the existing hostname creodevo.duckdns.org and is
-configured for:
+The example intentionally uses the placeholder hostname
+`your-subdomain.duckdns.org`; replace it with `creodevo.duckdns.org` for this
+deployment. Its sample `bind 192.168.1.100` address must also be replaced
+with the Firefly's reserved LAN IPv4 (`192.168.1.84` at the last check).
+
+The configured values for this deployment are:
 
 - Hostname: `creodevo.duckdns.org`
 - Caddy HTTP listener: TCP 81
