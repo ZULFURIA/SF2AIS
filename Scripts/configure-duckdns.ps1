@@ -7,7 +7,7 @@ if ($Domain -notmatch '^[a-z0-9-]{1,63}$') {
     throw "Supply only the DuckDNS subdomain label, not a URL."
 }
 
-$configPath = Join-Path $PSScriptRoot "data\config.json"
+$configPath = Join-Path (Split-Path -Parent $PSScriptRoot) "data\config.json"
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
     throw "SF2AiS data/config.json is missing. Run the server setup first."
 }
