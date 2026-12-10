@@ -222,3 +222,25 @@ def test_admin_audit_view_contains_metadata_not_credentials(sf2ais_client, monke
     assert "status" in body
     assert token not in body
     assert "test workspace" not in body
+
+
+def test_multiple_ai_client_identities_share_one_workspace_with_independent_revocation(sf2ais_client, monkeypatch):
+    client, _, _, _ = sf2ais_client
+    monkeypatch.setitem(client.app.dependency_overrides, main.admin_auth, lambda: "admin")
+    first = client.post("/api/desktop/shares/share-test-0001/clients", json={"name": "free-ai-provider"})
+    second = client.post("/api/desktop/shares/share-test-0001/clients", json={"name": "paid-ai-provider"})
+    assert first.status_code == 201
+    assert second.status_code == 201
+    first_body, second_body = first.json(), second.json()
+    first_token, second_token = first_body["token"], second_body["token"]
+    assert first_token != second_token
+    assert first_body["client"]["id"] != second_body["client"]["id"]
+    assert client.get("/api/workspace/status", headers=auth(first_token)).status_code == 200
+    assert client.get("/api/workspace/status", headers=auth(second_token)).status_code == 200
+
+    revoked = client.delete(
+        "/api/desktop/shares/share-test-0001/clients/" + first_body["client"]["id"]
+    )
+    assert revoked.status_code == 200
+    assert client.get("/api/workspace/status", headers=auth(first_token)).status_code == 401
+    assert client.get("/api/workspace/status", headers=auth(second_token)).status_code == 200
