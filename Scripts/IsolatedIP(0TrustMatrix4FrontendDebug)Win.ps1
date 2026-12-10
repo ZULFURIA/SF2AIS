@@ -92,10 +92,10 @@ if (-not (Test-Path $UpnpToolPath)) {
 }
 
 # Send the UPnP command mapping the router's external request down to our isolated single IP segment
-Write-Host "Configuring Router Gateway: Forwarding external port $PortExt to internal $CustomRouteIP:$PortInt..." -ForegroundColor Cyan
+Write-Host "Configuring Router Gateway: Forwarding external port $PortExt to internal ${CustomRouteIP}:$PortInt..." -ForegroundColor Cyan
 Start-Process -FilePath $UpnpToolPath -ArgumentList "-a $CustomRouteIP $PortInt $PortExt TCP" -NoNewWindow -Wait
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host " SYSTEM HARDENING COMPLETE: Software Firewall Is Live" -ForegroundColor Green
-Write-Host " Application must explicitly bind to: $CustomRouteIP:$PortInt" -ForegroundColor Yellow
+Write-Host " Application must explicitly bind to: ${CustomRouteIP}:$PortInt" -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Green

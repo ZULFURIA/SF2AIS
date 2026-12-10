@@ -54,19 +54,19 @@ commercial offer are still required.
 | Python compileall | PASS |
 | Remote MCP Node syntax | PASS |
 | Remote MCP Node mock tests | 4/4 passed |
-| PowerShell syntax parsing | 6 provisioning/token/DDNS scripts parsed successfully |
+| PowerShell syntax parsing | All 15 project PowerShell scripts parsed successfully |
 | Package metadata JSON | PASS |
 | Caddy example validation | PASS |
 | Git whitespace/diff check | PASS |
 | Licensing document consistency | PASS; legal review and pricing schedule remain open |
 | Docker image build/runtime | BLOCKED — Docker Desktop Linux engine is not running |
-| GitHub Actions | NOT VERIFIED — prior workflow attempts were blocked by account billing/spending restrictions |
-| External DNS/TLS | BLOCKED — DuckDNS A record does not match current public IP; token has not been installed in local runtime config |
+| GitHub Actions | CI workflow added for Python, Node, Docker build and Windows PowerShell syntax; execution NOT VERIFIED because account billing/spending restrictions previously prevented runner use |
+| External DNS/TLS | PARTIAL — DuckDNS A record verified against current public IP on 10 Dec 2026; Caddyfile validates for creodevo.duckdns.org; Caddy is not running, router forwarding is unverified, and TLS is not issued |
 | Router forwarding | NOT VERIFIED — Firefly LAN address is 192.168.1.84; router rules are not confirmed |
-| Caddy process | NOT RUNNING — configuration validates, but public DNS and router forwarding are not ready |
+| Caddy process | NOT RUNNING — no Caddy service or logon task is registered; the two scoped inbound firewall rules for TCP 81/4444 are enabled; router forwarding and trusted TLS remain unverified |
 | Remote AI-client acceptance | NOT RUN — public HTTPS and a provisioned external AI identity are not ready |
 
-The 118-test suite includes the project-access tests, legacy workspace and
+The 119-test suite includes the project-access tests, legacy workspace and
 network tests, remote MCP API tests, protected-path checks, token revocation,
 upload/download and security battery. The four Node tests use a mock HTTP
 server; they are not proof of real external Firefly access.
@@ -92,7 +92,7 @@ server; they are not proof of real external Firefly access.
    CLI, IDE, Git writes, tunnels, computer-use and deletion disabled.
 5. **Connect a free AI client.** Choose an AI application or agent whose
    current free tier supports remote Streamable HTTP MCP over HTTPS with a
-   bearer token. Connect to https://sf2ais-test.duckdns.org/mcp using its
+   bearer token. Connect to https://creodevo.duckdns.org/mcp using its
    secure credential field. Provider account restrictions are independent
    of SF2AiS; a paid AI plan is not a prerequisite imposed by this project.
 6. **Perform the acceptance procedure.** Follow
