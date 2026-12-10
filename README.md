@@ -137,7 +137,7 @@ Source: probe-app/
 
 ```powershell
 cd probe-app
-npm install
+npm ci
 npm run build:dir
 ```
 
@@ -160,10 +160,16 @@ See the Operations Guide for detailed procedures, backup, recovery, audit review
 ## Tests
 
 ```powershell
+python -m pip install -r requirements-dev.txt
+python -m pip install pip-audit
+pip-audit -r requirements-dev.txt --format cyclonedx-json --output sbom-python.cdx.json
 python -m py_compile main.py project_access.py
 python -m pytest tests -q
 node --check probe-app\renderer\app.js
 cd probe-app
+npm ci
+npm audit --audit-level=low
+cmd /d /c "npm sbom --sbom-format cyclonedx > sbom-electron.cdx.json"
 npm run build:dir
 ```
 

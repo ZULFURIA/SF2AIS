@@ -7,10 +7,15 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-$resolvedFolder = (Resolve-Path -LiteralPath $Folder -ErrorAction Stop).ProviderPath.TrimEnd('\')
+$resolvedFolder = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Folder -ErrorAction Stop).ProviderPath)
 if (-not (Test-Path -LiteralPath $resolvedFolder -PathType Container)) {
     throw "The selected project folder must already exist."
 }
+$folderRoot = [System.IO.Path]::GetPathRoot($resolvedFolder)
+if ($resolvedFolder.TrimEnd('\') -ieq $folderRoot.TrimEnd('\')) {
+    throw "Select a project folder below the filesystem root; drive roots cannot be provisioned as project shares."
+}
+$resolvedFolder = $resolvedFolder.TrimEnd('\')
 if ($ProfileId -notmatch '^[a-z0-9][a-z0-9-]{0,47}$') { throw "Invalid profile ID." }
 $base = [Uri]$BaseUrl
 if ($base.Scheme -ne "http" -or $base.Host -notin @("127.0.0.1", "localhost", "::1")) {

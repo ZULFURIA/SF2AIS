@@ -41,15 +41,23 @@ verification. Legal and commercial publication requirements also remain.
 | Python compilation | Passed |
 | Remote MCP Node syntax | Passed |
 | Remote MCP Node mock tests | 4/4 passed |
-| PowerShell syntax | 15 project scripts parsed successfully |
+| PowerShell syntax | 15 project scripts parsed successfully; drive-root provisioning regression checks passed |
 | Caddy example validation | Passed |
 | Docker image build | Passed |
 | Isolated Docker Compose runtime | Healthy; proxy trust, MCP initialize, least-privilege tool list, read/write/read-back and protected-path denial verified |
 | Git whitespace/diff checks | Passed |
-| GitHub Actions | Run #6 passed both Python/Node/Docker and Windows PowerShell jobs (10 Dec 2026) |
+| GitHub Actions | Run #8 passed Python/Node/Docker and Windows PowerShell jobs; the new provisioning-root regression and Electron build/audit jobs are awaiting the next push (10 Dec 2026) |
 | External HTTPS deployment | DuckDNS matched current public IP; Let's Encrypt certificate trusted; external HTTP redirects to HTTPS; OpenAPI returned 200; unauthenticated MCP returned 401 (10 Dec 2026) |
 | Persistent Caddy startup | Current Caddy logon task registered; obsolete legacy gateway task disabled |
-| Clean-clone portability | Fresh clone under `C:\SF2AIS` installed dev dependencies, passed 120 Python tests + 11 subtests, compileall, Node syntax checks and first-run setup smoke test |
+| Clean-clone portability | Fresh separate Windows checkout installed pinned Python dev dependencies, passed 120 Python tests + 11 subtests, compileall, Node syntax checks and first-run setup smoke test |
+| Python dependency lock | Runtime and dev dependencies pinned to the versions used by the passing Linux container and clean Windows test environment; pip check passed |
+| Python dependency audit | pip-audit reported no known vulnerabilities in the locked runtime and development dependency set |
+| CycloneDX SBOM | Python SBOM (28 components) and Electron SBOM (258 components) generated and parsed locally; CI uploads both SBOMs as workflow artifacts |
+| Electron clean install | Fresh clone completed npm ci with Electron 45.7.0 and electron-builder 26.18.1; top-level dependency check passed |
+| Electron npm audit | Zero vulnerabilities at all severity levels in the locked clean-clone dependency tree; glob, minimatch and tar are explicitly overridden to audited versions |
+| Electron Windows packaging | Windows x64 unpacked desktop build completed locally with Electron 45.7.0 and electron-builder 26.18.1; no code-signing certificate is configured, so signing is skipped |
+| Electron startup smoke | Packaged app main process launched with an isolated empty profile and initialized its user-data directories without loading deployment credentials |
+| Electron CI acceptance | Dedicated Windows CI job added for locked npm ci, full npm audit and Windows x64 packaging; first CI result pending |
 
 These are development-machine results, not a certification of any operator's
 deployment or public endpoint. External MCP reachability and unauthenticated
@@ -84,7 +92,9 @@ tokens, passwords or runtime configuration into tracked files.
 - Publish the Standard Commercial License schedule and pricing before
   accepting self-service commercial orders.
 - Confirm contributor ownership/assignment or contributor licence terms.
-- Pin runtime dependencies and generate/review an SBOM.
+- Generate and review a CycloneDX SBOM for Python and Electron dependencies.
+- Verify the dedicated Windows desktop build/audit CI job and retain a reproducible release artifact.
+- Keep the zero-vulnerability Electron dependency lock current and review advisories on every dependency update.
 - Review upstream computer-use and third-party vendor payloads separately.
 - Complete independent external security review before broad public exposure.
 - Reconcile desktop installer version metadata and release artifacts.

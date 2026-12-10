@@ -14,7 +14,6 @@ sf2ais.log
 probe-app/node_modules/
 probe-app/dist/
 probe-app/.npmrc
-probe-app/package-lock.json
 __pycache__/
 *.pyc
 # Python caches / virtualenvs

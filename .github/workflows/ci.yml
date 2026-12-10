@@ -39,6 +39,18 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
 
+      - name: Audit Python dependencies and generate CycloneDX SBOM
+        run: |
+          python -m pip install --upgrade pip-audit
+          pip-audit -r requirements-dev.txt --format cyclonedx-json --output sbom-python.cdx.json
+
+      - name: Upload Python dependency SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-cyclonedx-sbom
+          path: sbom-python.cdx.json
+          if-no-files-found: error
+
       - name: Run Python test suite
         run: python -m pytest -q --disable-warnings
 
@@ -156,3 +168,75 @@ jobs:
           }
 
           Write-Host "Successfully parsed $($files.Count) PowerShell scripts."
+
+      - name: Reject filesystem roots in AI project provisioning
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = Join-Path $PWD 'integrations\remote-mcp\provision-ai-client.ps1'
+          $root = [System.IO.Path]::GetPathRoot($env:SystemDrive)
+
+          try {
+            & $script -Folder $root
+            throw 'Filesystem root was unexpectedly accepted for project provisioning.'
+          }
+          catch {
+            if ($_.Exception.Message -notmatch 'below the filesystem root') {
+              throw
+            }
+          }
+
+          $project = Join-Path $env:TEMP 'sf2ais-project-scope-smoke'
+          New-Item -ItemType Directory -Force -Path $project | Out-Null
+          try {
+            try {
+              & $script -Folder $project -BaseUrl 'https://example.invalid'
+              throw 'Non-loopback API URL was unexpectedly accepted.'
+            }
+            catch {
+              if ($_.Exception.Message -notmatch 'local loopback API') {
+                throw
+              }
+            }
+          }
+          finally {
+            Remove-Item -LiteralPath $project -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+          Write-Host 'Filesystem-root rejection and normal-folder validation passed.'
+
+  desktop-client:
+    name: Electron desktop dependency audit and Windows build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: probe-app/package-lock.json
+
+      - name: Install locked desktop dependencies
+        working-directory: probe-app
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit locked desktop dependencies and generate CycloneDX SBOM
+        working-directory: probe-app
+        run: |
+          npm audit --audit-level=low
+          cmd /d /c "npm sbom --sbom-format cyclonedx > sbom-electron.cdx.json"
+
+      - name: Upload Electron dependency SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: electron-cyclonedx-sbom
+          path: probe-app/sbom-electron.cdx.json
+          if-no-files-found: error
+
+      - name: Build Windows x64 desktop client
+        working-directory: probe-app
+        run: npm run build:dir -- --publish never
