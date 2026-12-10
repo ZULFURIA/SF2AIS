@@ -181,4 +181,4 @@ The desktop and server screenshots above are documentation captures of the curre
 
 ## License
 
-See Docs/LICENSE.md.
+Sf2AiS is source-available under a custom personal/noncommercial and commercial licensing model; it is not OSI-approved open source. Free personal and noncommercial development use is permitted. Commercial use requires an effective commercial license. See [the license](LICENSE.md), [full terms](Docs/LICENSE.md), and [commercial licensing policy](Docs/COMMERCIAL_LICENSING.md).
