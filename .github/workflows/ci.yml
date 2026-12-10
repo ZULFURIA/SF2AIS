@@ -53,6 +53,9 @@ jobs:
       - name: Run remote MCP bridge smoke tests
         run: node --test integrations/chatgpt-sf2ais/smoke-test.mjs
 
+      - name: Test Desktop Commander workspace path policy
+        run: node --test integrations/chatgpt-desktop-commander/workspace-path-policy.test.mjs
+
       - name: Build restricted Docker image
         run: docker build --pull --tag sf2ais:ci .
 

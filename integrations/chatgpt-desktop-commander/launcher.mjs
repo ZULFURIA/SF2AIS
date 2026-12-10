@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { sameWorkspacePath } from "./workspace-path-policy.mjs";
 
 const desktopCommanderRoot = process.env.DESKTOP_COMMANDER_ROOT || "";
 const workspaceRoot = process.env.SF2AIS_WORKSPACE_ROOT || "";
@@ -61,7 +62,7 @@ if (!fs.existsSync(configPath)) {
   if (
     !Array.isArray(existing.allowedDirectories) ||
     existing.allowedDirectories.length !== 1 ||
-    path.resolve(existing.allowedDirectories[0]).toLowerCase() !== resolvedWorkspaceRoot.toLowerCase() ||
+    !sameWorkspacePath(existing.allowedDirectories[0], resolvedWorkspaceRoot) ||
     existing.telemetryEnabled !== false
   ) {
     stop("The dedicated profile must allow only SF2AIS_WORKSPACE_ROOT and keep telemetry disabled.");

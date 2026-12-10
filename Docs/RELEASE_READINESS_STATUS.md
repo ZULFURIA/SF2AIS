@@ -46,10 +46,14 @@ verification. Legal and commercial publication requirements also remain.
 | Docker image build | Passed |
 | Isolated Docker Compose runtime | Healthy; proxy trust, MCP initialize, least-privilege tool list, read/write/read-back and protected-path denial verified |
 | Git whitespace/diff checks | Passed |
-| GitHub Actions | Workflow submitted for review; CI execution must be confirmed in Actions |
+| GitHub Actions | Run #6 passed both Python/Node/Docker and Windows PowerShell jobs (10 Dec 2026) |
+| External HTTPS deployment | DuckDNS matched current public IP; Let's Encrypt certificate trusted; external HTTP redirects to HTTPS; OpenAPI returned 200; unauthenticated MCP returned 401 (10 Dec 2026) |
+| Persistent Caddy startup | Current Caddy logon task registered; obsolete legacy gateway task disabled |
+| Clean-clone portability | Fresh clone under `C:\SF2AIS` installed dev dependencies, passed 120 Python tests + 11 subtests, compileall, Node syntax checks and first-run setup smoke test |
 
 These are development-machine results, not a certification of any operator's
-deployment or public endpoint.
+deployment or public endpoint. External MCP reachability and unauthenticated
+rejection are not substitutes for independent AI-client acceptance.
 
 ## Deployment acceptance gates
 
@@ -72,7 +76,9 @@ tokens, passwords or runtime configuration into tracked files.
 
 ## Remaining project-level work
 
-- Confirm CI workflow execution and required repository checks.
+- Complete independent AI-client acceptance with Claude Free and a second
+  independent client using separate SF2AiS identities, including revocation.
+- Confirm the required CI check is enforced on the default branch.
 - Complete legal review of the custom licence under South African and relevant
   international law.
 - Publish the Standard Commercial License schedule and pricing before

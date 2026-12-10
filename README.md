@@ -77,24 +77,29 @@ file write, directory creation, file move, upload and download. It does not
 expose file deletion, host CLI, Git writes, IDE process access, tunnels,
 computer-use or GUI control.
 
-The recommended Firefly identity is provisioned locally with:
+A remote AI identity is provisioned for one explicitly selected project
+folder with:
 
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1 -Folder "C:\Path\To\Your\Project" -ProfileId project-client
 
-The script defaults to the CreoDevo root, requires explicit confirmation,
-prompts for administrator credentials over loopback, and stores the
-one-time client token using Windows DPAPI. Protected paths such as .AI,
-.hermes, private keys, shared/datastore and SF2AIS/data remain excluded.
+The script requires the exact folder and an explicit confirmation, prompts
+for administrator credentials over loopback, and stores the one-time client
+token using Windows DPAPI. Protected paths such as .AI, .hermes, private keys,
+shared/datastore and SF2AIS/data remain excluded.
 
 The local stdio bridge in integrations/chatgpt-sf2ais is optional legacy
 development tooling and is not used for the remote acceptance test. The
 required test must connect directly to the HTTPS /mcp endpoint without
 Desktop Commander or another local-machine connector.
 
-Remote acceptance is not yet complete. It requires a current DuckDNS record,
-router forwarding, a trusted Caddy TLS certificate, a dedicated client
-identity, and the external read/write/read-back/revocation test described in
-Docs/REMOTE_MCP_ACCEPTANCE.md.
+The development deployment's public DNS, router forwarding, trusted Caddy
+TLS certificate and external HTTPS/MCP authentication boundary have been
+verified. Independent AI-client acceptance is still outstanding: connect a
+free Claude custom connector first, then a second independent client such as
+Google Antigravity, using separate SF2AiS identities. Complete the external
+read/write/read-back, protected-path, upload/download, audit and revocation
+checks in Docs/REMOTE_MCP_ACCEPTANCE.md. These development-host results do
+not configure or certify a new operator's deployment.
 
 ## Start the server
 

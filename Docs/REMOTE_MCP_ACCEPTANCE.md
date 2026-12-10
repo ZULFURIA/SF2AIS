@@ -11,9 +11,28 @@ local-machine connector to perform the acceptance operations.
 
 SF2AiS uses standard MCP Streamable HTTP with bearer-token authentication.
 Any AI application or agent that supports remote Streamable HTTP MCP over
-HTTPS may connect, subject to that provider's account-tier and connector
-availability. Run the first acceptance with a free AI client where available,
-then repeat with a second independent provider and a separate identity/token.
+HTTPS and custom Authorization headers may connect, subject to that provider's
+account-tier and connector availability.
+
+Provider documentation checked on 2026-12-10:
+
+- **Claude Free custom connector:** Anthropic documents remote MCP custom
+  connectors on Free, Pro, Max, Ultra, Team and Enterprise plans. Free is
+  limited to one custom connector. Select API key authentication and send it
+  as an `Authorization: Bearer` header. Anthropic's cloud connects to the
+  endpoint, so the service must be publicly reachable on standard HTTPS port
+  443. See
+  [Anthropic's remote MCP connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+- **Google Antigravity:** the CLI and app document remote Streamable HTTP MCP
+  support and custom request headers. This is a second independent client
+  candidate; account access, model quota and terms depend on the Google
+  account and selected model. See
+  [Antigravity MCP configuration](https://antigravity.google/docs/mcp/) and
+  [Antigravity CLI setup](https://antigravity.google/docs/cli/getting-started).
+
+These documents establish client capability, not SF2AiS end-to-end
+acceptance. The live test must still be performed and recorded using each
+actual AI client, its own account, and a separate SF2AiS identity/token.
 
 ## Preconditions
 
@@ -23,10 +42,55 @@ then repeat with a second independent provider and a separate identity/token.
 - The router forwards external TCP 80/443 to the reverse proxy's configured
   internal listeners.
 - A dedicated project share and AI client identity have been provisioned.
-- The bearer token is stored in the MCP client's secure credential storage;
-  it is not pasted into chat or placed in a URL.
+- The bearer token is stored in the MCP client's secure credential storage
+  or a local configuration file protected by the current user's OS ACL; it is
+  never pasted into chat, placed in a URL, or committed.
 - The identity has only the permissions needed for the test. Keep CLI, IDE,
   Git writes, tunnels, computer-use and deletion disabled.
+
+## First free-provider test: Claude Free
+
+1. Sign in to Claude using a personal account.
+2. Open **Customize → Connectors** and choose **Add custom connector**.
+3. Name it `SF2AiS Acceptance`.
+4. Enter `https://YOUR_HOSTNAME/mcp`.
+5. Select API-key authentication and configure the key to be sent as
+   `Authorization: Bearer`.
+6. Paste the one-time SF2AiS client token into Claude's credential field;
+   do not paste it into a chat or terminal transcript.
+7. Add the connector and enable it for the acceptance conversation.
+8. Ask Claude to call `sf2ais_project_status`, then perform the acceptance
+   operations below.
+
+Claude Free currently permits one custom remote MCP connector. Anthropic
+connects from its cloud, so the public endpoint must accept standard HTTPS
+port 443; a local-only test from the Firefly is not sufficient.
+
+## Second-provider candidate: Google Antigravity
+
+Antigravity CLI and app support remote Streamable HTTP MCP and custom headers.
+Its configuration uses `%USERPROFILE%\\.gemini\\config\\mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "sf2ais-acceptance": {
+      "serverUrl": "https://YOUR_HOSTNAME/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_ONE_TIME_CLIENT_TOKEN"
+      },
+      "timeoutSeconds": 120
+    }
+  }
+}
+```
+
+Replace the placeholders locally. The token is stored in this configuration
+as a header value; restrict the file to the current Windows user, do not sync
+or commit it, and remove the entry after revoking the test identity. If the
+machine is shared or the file cannot be protected, do not use this method.
+Complete Google sign-in in Antigravity, then use `/mcp` to verify the
+connection and discover the tools.
 
 ## MCP connection
 
