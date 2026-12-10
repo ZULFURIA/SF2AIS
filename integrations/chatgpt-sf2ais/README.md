@@ -17,6 +17,15 @@ local stdio plugin, a desktop extension, or another local-machine connector.
 Never send a client token over public HTTP, put it in a URL, commit it, or
 paste it into a chat message.
 
+## ChatGPT plan requirement
+
+ChatGPT plan requirement: OpenAI currently limits native custom MCP server
+connections to ChatGPT Business and Enterprise/Edu workspaces on web. This
+ChatGPT account is on Free, so it cannot currently create the required native
+custom MCP connection. SF2AiS remains a standard Streamable HTTP MCP server
+for other compatible clients, but testing with another client would not meet
+the specific ChatGPT-as-client acceptance criterion.
+
 ## Provision a dedicated CreoDevo identity
 
 Run locally on the Firefly from an elevated or normal PowerShell session:

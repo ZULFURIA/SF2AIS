@@ -5,6 +5,15 @@ transport must be the SF2AiS remote HTTP/HTTPS/MCP endpoint. Do not use
 Desktop Commander, Remote Desktop Commander, GitHub, or another local-machine
 connector to perform the acceptance operations.
 
+## ChatGPT plan prerequisite
+
+OpenAI currently documents native custom MCP server connections for ChatGPT
+Business and Enterprise/Edu workspaces on web. This account is currently on
+Free, which cannot create a native custom MCP connection. A separate MCP
+client can verify SF2AiS protocol compatibility, but it does not satisfy the
+ChatGPT-as-client acceptance criterion. See the current OpenAI Help Center
+article: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+
 ## Preconditions
 
 - SF2AiS backend is running on the Firefly and bound to loopback
