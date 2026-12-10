@@ -1,18 +1,27 @@
-version: '3.8'
-
 services:
   sf2ais:
     build: .
     container_name: sf2ais
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    command:
+      - uvicorn
+      - main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips
+      - "127.0.0.1,::1"
     environment:
-      - CONFIG_PATH=/app/data/config.json
+      CONFIG_PATH: /app/data/config.json
+      SF2AIS_TRUSTED_PROXY_IPS: "127.0.0.1,::1"
     volumes:
-      # Persists your admin login, network settings, and share credentials
       - ./data:/app/data
-      # Mount any folders you plan to share during the wizard so they're
-      # visible inside the container. Add one line per folder, e.g.:
       - ./shared_files:/app/shared_files
-      # - /path/on/host/Documents:/app/Documents
     restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sf2ais-local-tools",
+  "version": "0.1.0",
+  "description": "Authenticated, project-scoped local development tools backed by SF2AiS.",
+  "author": {
+    "name": "CreoDevo"
+  },
+  "keywords": [
+    "sf2ais",
+    "creodevo",
+    "mcp",
+    "project-workspace",
+    "windows",
+    "developer-tools"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "SF2AiS Local Tools",
+        "shortDescription": "Scoped project files, Git and sandboxed CLI",
+        "longDescription": "Connects ChatGPT Desktop to the local SF2AiS server through a private stdio MCP process. Each client token is scoped to one SF2AiS project share; the server enforces file permissions and logs operations. CLI commands run only in SF2AiS's isolated Docker sandbox (sh/bash), never in the host PowerShell/CMD shell. Computer-use status is read-only; no screen capture or input tools are exposed. This local plugin is Desktop-only and does not work in ChatGPT web or mobile.",
+        "developerName": "CreoDevo",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read, edit and search project files",
+          "Inspect Git status, branches, diffs and history",
+          "Git writes are available only with separate owner-approved scopes",
+          "Run commands in an isolated Docker sandbox"
+        ],
+        "defaultPrompt": [
+          "Use SF2AiS Local Tools only within the authenticated project share. Preserve files; never delete project data. Use the CreoDevo archive protocol for stale files. CLI is Docker-sandboxed, not a host shell. Do not stage, commit or push unless the owner explicitly authorizes Git writes and the SF2AiS identity has those scopes."
+        ]
+      }
+    }
+  }
+}

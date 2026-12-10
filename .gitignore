@@ -1,5 +1,11 @@
 # Runtime config + secrets — never commit real credentials
 data/config.json
+data/audit.jsonl
+data/audit.jsonl.*
+data/old/
+.sf2ais-server.pid
+sf2ais.log
+*.log
 .env
 .env.*
 !.env.example
@@ -11,7 +17,54 @@ probe-app/.npmrc
 probe-app/package-lock.json
 __pycache__/
 *.pyc
-
 # Python caches / virtualenvs
 venv/
 .venv/
+/resources/cua-driver/
+/third_party/cua-release/
+/data/cua-driver/
+# Firefly and workstation-local credentials/configuration (never commit)
+/.sf2ais-probe/config.json
+**/.sf2ais-probe/config.json
+/test-share/
+# Local-only Python environments, test state and generated artifacts
+.venv-cua/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+logs/
+/data/
+*.bak
+*.orig
+*.pre-project-access-*.bak
+*.pre-workspace-*.bak
+nul
+# Generated desktop packages and unpacked builds
+probe-app/release/
+.venv-*/
+# Runtime state, logs and local test data
+data/security-test/
+data/security-share/
+# Local runtime configuration and secrets
+data/security-*/
+*.dpapi
+*.pem
+*.pfx
+*.p12
+*.key
+*.ppk
+# Local runtime data, test fixtures and unreviewed CUA vendor payloads
+test-share/
+data/cua-driver/
+resources/cua-driver/
+third_party/cua-upstream/
+# Local backups and temporary Windows artifacts
+node_modules/
+dist/
+build/
+coverage/
+*.py[cod]
+# Python virtual environments
+
+# Host-specific reverse-proxy configuration (keep local)
+Caddyfile

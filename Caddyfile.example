@@ -1,0 +1,18 @@
+{
+	# Router maps public TCP 80 -> local 81 and public TCP 443 -> local 4444.
+	http_port 81
+	https_port 4444
+}
+
+# Replace with the DuckDNS hostname assigned to the Firefly.
+sf2ais-test.duckdns.org {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	reverse_proxy 127.0.0.1:8000
+}
