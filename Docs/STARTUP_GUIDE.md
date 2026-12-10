@@ -17,7 +17,7 @@ This guide covers the current Windows server, browser workspace, desktop client 
 From the repository root:
 
 ```powershell
-Set-Location C:\CreoDevo\SF2AIS
+Set-Location .
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -27,7 +27,7 @@ Copy-Item .env.example .env
 
 Review .env and set a unique administrator password, secret key, allowed origins and any optional integration credentials. Do not commit .env, runtime configuration, database files, tokens or private keys.
 
-If you intentionally install the optional computer-use provider, follow its separate dependency and security instructions. The repository's .venv-cua is machine-local and must not be committed.
+If you intentionally install the optional computer-use provider, follow its separate dependency and security instructions. The repository's .venv is machine-local and must not be committed.
 
 ## 3. Start the server on Windows
 
@@ -64,7 +64,7 @@ Use a system service manager for persistent production operation. Keep the appli
 Development:
 
 ```powershell
-Set-Location C:\CreoDevo\SF2AIS\probe-app
+Set-Location .\probe-app
 npm install
 npm run start
 ```

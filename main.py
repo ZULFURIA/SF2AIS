@@ -633,7 +633,7 @@ def setup_account_form(error: str = ""):
         """ + error_html + """
         <form method="post" action="/setup/account">
             <label>Username</label>
-            <input type="text" name="username" required placeholder="e.g. wayne">
+            <input type="text" name="username" required placeholder="e.g. admin">
             <label>Password</label>
             <input type="password" name="password" id="password" required oninput="checkStrength()">
             <label>Confirm password</label>

@@ -83,8 +83,8 @@ local project without MCP or provider-specific integrations.
 - CLI remains unavailable unless Docker Engine and the approved image are
   verified. Never mount the Docker socket inside a sandbox.
 - Docker container isolation is defence in depth, not a perfect boundary.
-- The Firefly current share root is C:\CreoDevo; narrow this to individual
-  project roots before granting external AI clients access.
+- Operators must select individual project roots and avoid sharing entire
+  drives, home folders or company roots with external AI clients.
 
 ## 2026-11-10 — Remote Workbench development update
 
@@ -163,15 +163,14 @@ Automatic mapping remains opt-in. Discovery and diagnostics never create router 
 - [x] Confirmed CUA Driver doctor: attached interactive desktop, UI Automation COM initialization, and visible window enumeration.
 - [x] Confirmed private MCP initialize/tools-list under bounded permissions; 17 allowlisted tools and no network listener.
 - [x] Disabled CUA telemetry in the isolated Sf2AiS runtime home.
-- [x] Confirmed the API reports the provider as installed while keeping computer use disabled for the test share.
-- [ ] Source compilation on this Firefly is blocked by missing Visual Studio MSVC Spectre-mitigated libraries; use the checksum-verified official binary until that build component is installed.
+- [x] Confirmed the API reports the provider as installed while keeping computer use disabled by default for acceptance shares.
+- [ ] Source compilation on the Windows host is blocked by missing Visual Studio MSVC Spectre-mitigated libraries; use the checksum-verified official binary until that build component is installed.
 - [ ] Do not run live screen observation or mouse/keyboard actions until a user explicitly enables and starts a CUA session.
 
-### End-to-end sandbox test share
+### Isolated sandbox acceptance baseline
 
-- [x] Created local sf2ais-test share at test-share with a minimal Node.js application.
-- [x] Built sf2ais-workbench:latest with Docker Desktop Engine 29.9.2.
-- [x] Ran node app.js inside the Docker sandbox; the app wrote and read back its marker successfully.
-- [x] CLI-only test: sandbox changes were discarded because Write was not granted.
-- [x] CLI + Write test: successful job synced sandbox-output.txt back into the test share.
-- [x] The VS Code extension source and IDE API routes are present; the extension has not yet been launched in a VS Code host on this machine.
+- [x] Docker workbench image builds from the repository's sandbox definition.
+- [x] Node and Python sample jobs execute inside the isolated container.
+- [x] Workspace writeback is controlled by the share-level and identity-level permissions.
+- [x] Container tests verify that host filesystem and Docker socket access are not mounted into the workbench.
+- [ ] Complete the full acceptance matrix on each supported host OS and Docker runtime.

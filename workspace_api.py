@@ -217,17 +217,17 @@ def desktop_audit(limit: int = 100, admin: str = Depends(core.admin_auth)):
         raise HTTPException(status_code=503, detail="Audit log is unavailable.")
 
 
-@router.post("/api/desktop/shares")
+# Admin share creation is implemented by main.py; do not register a duplicate route.
 async def desktop_create_share(request: Request, admin: str = Depends(core.admin_auth)):
     data = await request.json()
     folder = Path(str(data.get("folder", ""))).resolve()
-    workspace_root = Path(r"C:\CreoDevo").resolve()
+    workspace_root = Path(os.environ.get("SF2AIS_WORKSPACE_ROOT") or Path.home()).expanduser().resolve()
     try:
         folder.relative_to(workspace_root)
     except ValueError:
-        raise HTTPException(status_code=400, detail="Project shares must be inside C:\\CreoDevo.")
+        raise HTTPException(status_code=400, detail="Project shares must be inside the configured SF2AiS workspace root.")
     if folder == workspace_root and data.get("allow_workspace_root") is not True:
-        raise HTTPException(status_code=400, detail="Sharing the full CreoDevo root requires an explicit allow_workspace_root flag.")
+        raise HTTPException(status_code=400, detail="Sharing the entire configured workspace root requires explicit owner approval.")
     folder.mkdir(parents=True, exist_ok=True)
     config = _config()
     share = {
@@ -243,7 +243,7 @@ async def desktop_create_share(request: Request, admin: str = Depends(core.admin
     return {"share": {k: v for k, v in share.items() if k not in {"password_hash", "username"}}}
 
 
-@router.patch("/api/desktop/shares/{share_id}")
+# Admin share updates are implemented by main.py; do not register a duplicate route.
 async def desktop_patch_share(share_id: str, request: Request, admin: str = Depends(core.admin_auth)):
     data = await request.json()
     allowed = {"workspace_write_enabled", "cli_enabled", "ide_enabled", "tunnel_enabled", "computer_use_enabled",
@@ -266,7 +266,7 @@ async def desktop_patch_share(share_id: str, request: Request, admin: str = Depe
     return {"share_id": share_id, "settings": {k: share.get(k) for k in allowed}}
 
 
-@router.post("/api/desktop/shares/{share_id}/clients")
+# Admin client creation is implemented by main.py; do not register a duplicate route.
 async def desktop_create_client(share_id: str, request: Request, admin: str = Depends(core.admin_auth)):
     data = await request.json()
     config = _config()
@@ -310,7 +310,7 @@ async def desktop_patch_project_access(share_id: str, client_id: str, request: R
     return {"project_access": access}
 
 
-@router.delete("/api/desktop/shares/{share_id}/clients/{client_id}")
+# Admin client revocation is implemented by main.py; do not register a duplicate route.
 def desktop_revoke_client(share_id: str, client_id: str, admin: str = Depends(core.admin_auth)):
     config = _config()
     share = next((s for s in config.get("shares", []) if s.get("id") == share_id), None)

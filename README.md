@@ -62,12 +62,13 @@ clients and MCP clients. The supported endpoint is:
 - Authentication: Authorization: Bearer <client-token>
 - Transport: HTTPS with JSON-RPC 2.0 / MCP Streamable HTTP
 
-ChatGPT plan requirement: OpenAI currently limits native custom MCP server
-connections to ChatGPT Business and Enterprise/Edu workspaces on web. This
-ChatGPT account is on Free, so it cannot currently create the required native
-custom MCP connection. SF2AiS remains a standard Streamable HTTP MCP server
-for other compatible clients, but testing with another client would not meet
-the specific ChatGPT-as-client acceptance criterion.
+Provider compatibility: SF2AiS uses standard MCP Streamable HTTP with
+bearer-token authentication. Any AI application or agent that supports remote
+Streamable HTTP MCP over HTTPS can connect, subject to that provider's own
+connector availability and account-tier restrictions. The recommended
+acceptance route is a free AI client with remote MCP support; SF2AiS does not
+require a paid AI-provider subscription. A second independent provider should
+also be tested using a separate client identity and token.
 
 The remote MCP identity is separate from Desktop Commander and does not need
 a local plugin, stdio process, or local-machine connector. The remote tool
@@ -78,7 +79,7 @@ computer-use or GUI control.
 
 The recommended Firefly identity is provisioned locally with:
 
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\chatgpt-sf2ais\provision-chatgpt-client.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1
 
 The script defaults to the CreoDevo root, requires explicit confirmation,
 prompts for administrator credentials over loopback, and stores the

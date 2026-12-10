@@ -1,6 +1,8 @@
 param(
-    [string]$Folder = "C:\CreoDevo",
-    [string]$ProfileId = "creodevo-workspace",
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$Folder,
+    [string]$ProfileId = "project-client",
     [string]$BaseUrl = "http://127.0.0.1:8000"
 )
 $ErrorActionPreference = "Stop"

@@ -43,6 +43,7 @@ How to deploy and run SF2AiS in development and production.
 1. Configure `data/config.json` (admin password hash, shares, settings). The file is generated on first run with randomly created secrets; do not commit it.
 2. Generate a bcrypt password hash for the admin user and place it in `data/config.json` under `admin.password_hash`.
 3. Run behind a reverse proxy that terminates TLS. The repository includes a `Caddyfile.example`. The backend must **not** be exposed on port 8000 to the internet directly.
+   Docker Compose binds port 8000 to loopback and uses a dedicated bridge network. Its default subnet/gateway are `172.30.240.0/24` and `172.30.240.1`; the gateway is explicitly trusted for Caddy's forwarded HTTPS headers. If that subnet conflicts with an existing network, set matching `SF2AIS_DOCKER_SUBNET` and `SF2AIS_DOCKER_GATEWAY` values in `.env` before starting Compose.
 4. Set the environment variable `SF2AIS_ALLOW_INSECURE_REMOTE=1` only if you have a documented reason to allow plaintext HTTP, and never for untrusted networks.
 5. Rebuild the desktop installer from the current package metadata (version 1.1.0). Use `electron-builder` (see `probe-app/package.json` scripts).
 6. Verify internal ports remain private (firewall rules), only intended public endpoints are exposed, and TLS certificates validate.
