@@ -11,6 +11,22 @@ $resolvedFolder = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Fold
 if (-not (Test-Path -LiteralPath $resolvedFolder -PathType Container)) {
     throw "The selected project folder must already exist."
 }
+
+# PowerShell/.NET path normalization can preserve a junction or symlink alias.
+# Reject reparse points in every path component so an alias cannot expose a drive root.
+$currentPath = $resolvedFolder
+while (-not [string]::IsNullOrWhiteSpace($currentPath)) {
+    $pathItem = Get-Item -LiteralPath $currentPath -Force -ErrorAction Stop
+    if (($pathItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Project folder paths cannot traverse symbolic links, junctions, or other reparse points. Select the real folder path."
+    }
+    $parentItem = [System.IO.Directory]::GetParent($pathItem.FullName)
+    if ($null -eq $parentItem) {
+        break
+    }
+    $currentPath = $parentItem.FullName
+}
+
 $folderRoot = [System.IO.Path]::GetPathRoot($resolvedFolder)
 if ($resolvedFolder.TrimEnd('\') -ieq $folderRoot.TrimEnd('\')) {
     throw "Select a project folder below the filesystem root; drive roots cannot be provisioned as project shares."

@@ -1596,6 +1596,8 @@ async def desktop_create_share(request: Request, admin: str = Depends(admin_auth
         share_path = share_path.resolve(strict=True)
         if not share_path.is_dir():
             raise ValueError("Path is not a directory.")
+        if share_path == Path(share_path.anchor):
+            raise ValueError("Filesystem roots cannot be shared as project folders.")
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=400, detail="Cannot use that folder: " + str(exc))
     share_id = str(uuid.uuid4())

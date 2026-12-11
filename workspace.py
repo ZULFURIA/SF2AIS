@@ -67,6 +67,8 @@ def is_protected_path(relative: str) -> bool:
 
 def resolve_path(share: dict[str, Any], relative: str | None = None, *, allow_root: bool = True) -> Path:
     base = Path(share["folder"]).expanduser().resolve(strict=True)
+    if base == Path(base.anchor):
+        raise WorkspaceError("Filesystem roots cannot be shared as project folders.", 403)
     if not base.is_dir():
         raise WorkspaceError("The configured share is not a directory.", 404)
     rel = _normalise_relative(relative)

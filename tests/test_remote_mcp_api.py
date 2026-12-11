@@ -246,6 +246,33 @@ def test_multiple_ai_client_identities_share_one_workspace_with_independent_revo
     assert client.get("/api/workspace/status", headers=auth(second_token)).status_code == 200
 
 
+def test_admin_share_creation_rejects_filesystem_roots_and_root_aliases(sf2ais_client, monkeypatch, tmp_path):
+    client, token, _, _ = sf2ais_client
+    monkeypatch.setitem(client.app.dependency_overrides, main.admin_auth, lambda: "admin")
+
+    direct = client.post("/api/desktop/shares", json={"folder": os.path.abspath(os.sep)})
+    assert direct.status_code == 400
+    assert "Filesystem roots cannot be shared" in direct.json()["detail"]
+
+    alias = tmp_path / "filesystem-root-alias"
+    try:
+        alias.symlink_to(os.path.abspath(os.sep), target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlink creation is not permitted in this environment.")
+
+    via_alias = client.post("/api/desktop/shares", json={"folder": str(alias)})
+    assert via_alias.status_code == 400
+    assert "Filesystem roots cannot be shared" in via_alias.json()["detail"]
+
+    # Fail closed for legacy or manually edited configuration entries too.
+    _, _, _, config_path = sf2ais_client
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["shares"][0]["folder"] = os.path.abspath(os.sep)
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    existing_root_share = client.get("/api/workspace/tree?path=&depth=1", headers=auth(token))
+    assert existing_root_share.status_code == 403
+
+
 def test_openapi_operation_ids_are_unique():
     schema = main.app.openapi()
     operation_ids = [

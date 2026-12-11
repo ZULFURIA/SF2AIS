@@ -200,6 +200,23 @@ jobs:
             }
           }
 
+          $junction = Join-Path $env:TEMP 'sf2ais-drive-root-junction'
+          try {
+            New-Item -ItemType Junction -Path $junction -Target $root | Out-Null
+            try {
+              & $script -Folder $junction
+              throw 'Junction to a filesystem root was unexpectedly accepted.'
+            }
+            catch {
+              if ($_.Exception.Message -notmatch 'symbolic links, junctions, or other reparse points') {
+                throw
+              }
+            }
+          }
+          finally {
+            Remove-Item -LiteralPath $junction -Force -ErrorAction SilentlyContinue
+          }
+
           $project = Join-Path $env:TEMP 'sf2ais-project-scope-smoke'
           New-Item -ItemType Directory -Force -Path $project | Out-Null
           try {
