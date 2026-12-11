@@ -35,6 +35,7 @@ MAX_TREE_DEPTH = 5
 TOKEN_HEADER = "X-Sf2AiS-Token"
 
 READ_TOOLS = [
+    {"name": "sf2ais_request_access", "description": "Ask the workspace owner to grant additional scoped permissions. Requests are never auto-approved; the owner must approve them in the SF2AiS desktop monitor.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string", "description": "Project-relative path; empty means the project root."}, "permissions": {"type": "array", "items": {"type": "string", "enum": ["read", "write", "upload", "download"]}, "minItems": 1, "uniqueItems": True}, "reason": {"type": "string", "minLength": 10, "maxLength": 500}}, "required": ["permissions", "reason"], "additionalProperties": False}},
     {"name": "sf2ais_project_status", "description": "Read authenticated share capabilities.", "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "sf2ais_list_directory", "description": "List files and directories inside the authenticated share. Protected paths are filtered.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "depth": {"type": "integer", "minimum": 1, "maximum": 5}}, "additionalProperties": False}},
     {"name": "sf2ais_read_file", "description": "Read a UTF-8 file inside the authenticated share.", "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"], "additionalProperties": False}},
@@ -137,6 +138,19 @@ def _resolve(identity: dict, relative: str, allow_root: bool = False) -> Path:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
+def _has_any_permission(identity: dict, action: str) -> bool:
+    client = identity["client"]
+    access = client.get("project_access") or (client.get("permissions") or {}).get("project_access") or {}
+    permissions = {"project_access": access}
+    try:
+        if project_access.is_allowed(permissions, "", action):
+            return True
+        return any(project_access.is_allowed(permissions, str(rule.get("path", "")), action)
+                   for rule in access.get("rules", []))
+    except (ValueError, TypeError):
+        return False
+
+
 def _status(identity: dict) -> dict:
     share, client = identity["share"], identity["client"]
     permissions = {"project_access": client.get("project_access") or (client.get("permissions") or {}).get("project_access") or {}}
@@ -215,6 +229,102 @@ def desktop_audit(limit: int = 100, admin: str = Depends(core.admin_auth)):
         return {"events": events}
     except OSError:
         raise HTTPException(status_code=503, detail="Audit log is unavailable.")
+
+
+def _record_access_request(identity: dict, path: str, permissions: list[str], reason: str) -> dict:
+    config = _config()
+    requests = config.setdefault("access_requests", [])
+    client_id = identity["client"].get("id")
+    share_id = identity["share"].get("id")
+    for existing in requests:
+        if (existing.get("status") == "pending" and existing.get("client_id") == client_id
+                and existing.get("share_id") == share_id and existing.get("path", "") == path
+                and existing.get("permissions") == permissions):
+            return existing
+    pending = [item for item in requests if item.get("status") == "pending"]
+    if len(pending) >= 500:
+        raise HTTPException(status_code=429, detail="Too many pending access requests; ask the owner to review the queue.")
+    request_item = {
+        "id": str(uuid.uuid4()), "share_id": share_id, "client_id": client_id,
+        "client_name": identity["client"].get("name") or "AI client",
+        "share_name": identity["share"].get("name") or Path(identity["share"]["folder"]).name,
+        "path": path, "permissions": permissions, "reason": reason,
+        "status": "pending", "created_at": core.now_iso(),
+    }
+    requests.append(request_item)
+    # Keep the persistent queue bounded without discarding pending requests.
+    if len(requests) > 1000:
+        config["access_requests"] = pending + [item for item in requests if item.get("status") != "pending"][-500:]
+    core.save_config(config)
+    _audit(identity, "access_request_created", path, detail=json.dumps({"permissions": permissions, "reason": reason}))
+    return request_item
+
+
+@router.get("/api/desktop/access-requests")
+def desktop_list_access_requests(status: str = "pending", admin: str = Depends(core.admin_auth)):
+    config = _config()
+    allowed = {"pending", "approved", "denied", "all"}
+    if status not in allowed:
+        raise HTTPException(status_code=400, detail="Unsupported access-request status.")
+    rows = config.get("access_requests", [])
+    if status != "all":
+        rows = [item for item in rows if item.get("status") == status]
+    return {"requests": rows[-500:]}
+
+
+@router.post("/api/desktop/access-requests/{request_id}/decision")
+async def desktop_decide_access_request(request_id: str, request: Request, admin: str = Depends(core.admin_auth)):
+    data = await request.json()
+    decision = data.get("decision") if isinstance(data, dict) else None
+    if decision not in {"approve", "deny"}:
+        raise HTTPException(status_code=400, detail="Decision must be approve or deny.")
+    config = _config()
+    item = next((row for row in config.get("access_requests", []) if row.get("id") == request_id), None)
+    if not item:
+        raise HTTPException(status_code=404, detail="Access request not found.")
+    if item.get("status") != "pending":
+        raise HTTPException(status_code=409, detail="Access request has already been decided.")
+    share = next((row for row in config.get("shares", []) if row.get("id") == item.get("share_id")), None)
+    client = next((row for row in (share or {}).get("clients", []) if row.get("id") == item.get("client_id")), None)
+    if not share or not client or client.get("revoked_at"):
+        raise HTTPException(status_code=409, detail="The requesting share or AI identity is no longer active.")
+    if decision == "approve":
+        requested = item.get("permissions") or []
+        if any(value not in project_access.ACTIONS for value in requested):
+            raise HTTPException(status_code=400, detail="The request contains an unsupported permission.")
+        if any(value in {"write", "upload"} for value in requested) and not share.get("workspace_write_enabled", False):
+            raise HTTPException(status_code=409, detail="Enable the share-level Workspace write switch before approving Write or Upload.")
+        current = client.get("project_access") or (client.get("permissions") or {}).get("project_access") or {}
+        access = project_access.validate_access_config(current)
+        path = _safe_relative(str(item.get("path", "")), allow_root=True)
+        if not path:
+            if access.get("deny"):
+                raise HTTPException(status_code=409, detail="An explicit project-root Deny must be removed by the owner first.")
+            for permission in requested:
+                access[permission] = True
+        else:
+            # Explicit deny at this path or an ancestor always wins; do not silently override it.
+            effective = project_access.effective_permissions({"project_access": access}, path)
+            if effective.get("deny"):
+                raise HTTPException(status_code=409, detail="An explicit Deny applies to this path. The owner must remove it before approval.")
+            rule = next((row for row in access["rules"] if row.get("path") == path), None)
+            if rule is None:
+                rule = {"path": path}
+                access["rules"].append(rule)
+            for permission in requested:
+                rule[permission] = True
+        access = project_access.validate_access_config(access)
+        client["project_access"] = access
+        client.setdefault("permissions", {})["project_access"] = access
+        item["status"] = "approved"
+    else:
+        item["status"] = "denied"
+    item["decided_at"] = core.now_iso()
+    item["decision"] = decision
+    core.save_config(config)
+    _audit({"share": share, "client": client}, "access_request_" + item["status"], item.get("path", ""),
+           detail=json.dumps({"request_id": request_id, "permissions": item.get("permissions", [])}))
+    return {"request": item, "project_access": client.get("project_access")}
 
 
 # Admin share creation is implemented by main.py; do not register a duplicate route.
@@ -459,6 +569,7 @@ async def remote_mcp(request: Request, identity: dict = Depends(client_auth)):
     if method.startswith("notifications/"):
         return JSONResponse({}, status_code=202)
     if method == "initialize":
+        _audit(identity, "mcp_initialize")
         return {"jsonrpc": "2.0", "id": request_id, "result": {
             "protocolVersion": message.get("params", {}).get("protocolVersion", "2025-06-18"),
             "capabilities": {"tools": {"listChanged": False}},
@@ -468,15 +579,16 @@ async def remote_mcp(request: Request, identity: dict = Depends(client_auth)):
         return {"jsonrpc": "2.0", "id": request_id, "result": {}}
     if method == "tools/list":
         _permission(identity, "read")
+        _audit(identity, "mcp_tools_list")
         current = _status(identity)
         tools = []
         for tool in READ_TOOLS:
             name = tool["name"]
-            if name in WRITE_TOOL_NAMES and not current["write_enabled"]:
-                continue
-            if name == "sf2ais_upload_file" and not current["upload_enabled"]:
-                continue
-            if name == "sf2ais_download_file" and not current["download_enabled"]:
+            if name in WRITE_TOOL_NAMES:
+                action = "upload" if name == "sf2ais_upload_file" else "write"
+                if not identity["share"].get("workspace_write_enabled", False) or not _has_any_permission(identity, action):
+                    continue
+            if name == "sf2ais_download_file" and not _has_any_permission(identity, "download"):
                 continue
             tools.append(tool)
         return {"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools}}
@@ -486,7 +598,24 @@ async def remote_mcp(request: Request, identity: dict = Depends(client_auth)):
         if name not in {tool["name"] for tool in READ_TOOLS} or not isinstance(args, dict):
             return {"jsonrpc": "2.0", "id": request_id, "result": {"isError": True, "content": [{"type": "text", "text": "Unknown tool or invalid arguments."}]}}
         try:
-            if name == "sf2ais_project_status":
+            if name == "sf2ais_request_access":
+                _permission(identity, "read")
+                raw_permissions = args.get("permissions")
+                reason = str(args.get("reason", "")).strip()
+                if (not isinstance(raw_permissions, list) or not raw_permissions
+                        or any(not isinstance(value, str) for value in raw_permissions)):
+                    raise HTTPException(status_code=400, detail="Request at least one valid permission.")
+                requested = sorted(set(raw_permissions))
+                if any(value not in project_access.ACTIONS for value in requested):
+                    raise HTTPException(status_code=400, detail="Only read, write, upload and download may be requested.")
+                if len(reason) < 10 or len(reason) > 500:
+                    raise HTTPException(status_code=400, detail="Explain why access is needed in 10-500 characters.")
+                path = _safe_relative(str(args.get("path", "")), allow_root=True)
+                request_item = _record_access_request(identity, path, requested, reason)
+                value = {"request_id": request_item["id"], "status": request_item["status"],
+                         "path": path, "permissions": requested,
+                         "message": "Your request is awaiting explicit owner approval in the SF2AiS desktop AI Monitor. No permission has been granted yet."}
+            elif name == "sf2ais_project_status":
                 _permission(identity, "read")
                 value = _status(identity)
                 _audit(identity, "mcp_status")

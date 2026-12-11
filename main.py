@@ -4010,8 +4010,8 @@ def tunnel_list(share: dict = Depends(share_auth)):
 def list_files(share: dict = Depends(share_auth)):
     require_project_permission(share, "", "read")
     # Safely cast and isolate root directory tracking elements using pathlib
-    folder_path = Path(share["folder"]).resolve()
-    
+    folder_path = workspace_module.resolve_path(share, "")
+
     try:
         # Enforce strict path iteration rather than raw os.listdir sequences
         files = sorted([f for f in folder_path.iterdir() if f.is_file()])
@@ -4019,7 +4019,7 @@ def list_files(share: dict = Depends(share_auth)):
         # Escape exception details to prevent error-based XSS injection vulnerabilities
         safe_error = html.escape(str(e))
         return HTMLResponse(content=f"<html><body><h3>Error reading directory: {safe_error}</h3></body></html>", status_code=500)
-    
+
     links = ""
     for file in files:
         # Prevent listing hidden system configuration files or paths the identity cannot read.
@@ -4027,14 +4027,14 @@ def list_files(share: dict = Depends(share_auth)):
             continue
         if share.get("_client_permissions") is not None and not project_access_module.is_allowed(share["_client_permissions"], file.name, "read"):
             continue
-            
+
         # Escape parameters before injection into the HTML template string
         safe_name = html.escape(file.name)
         links += f'<li><a href="/files/download/{safe_name}">{safe_name}</a></li>\n'
-        
+
     if not links:
         links = "<li><em>No assets available in this directory stream.</em></li>"
-        
+
     safe_user = html.escape(share['username'])
     body = brand_header() + f"""
     <h2>Secure AI Extraction Terminal</h2>
@@ -4046,27 +4046,20 @@ def list_files(share: dict = Depends(share_auth)):
 @app.get("/files/download/{filename}")
 def download_file(filename: str, share: dict = Depends(share_auth)):
     require_project_permission(share, filename, "download")
-    base_dir = Path(share["folder"]).resolve()
-    
-    # Security Rule 1: Strip out directory separators to isolate the absolute base string
     clean_filename = Path(filename).name
     if clean_filename.startswith(".") or workspace_module.is_protected_path(clean_filename):
         raise HTTPException(status_code=403, detail="This file is protected from share downloads.")
-    
-    # Security Rule 2: Force resolution under a combined absolute anchor check
-    target_path = (base_dir / clean_filename).resolve()
-    
-    # Security Rule 3: Validate boundaries to block path traversal manipulation attacks
-    if not target_path.is_relative_to(base_dir):
-        raise HTTPException(status_code=403, detail="Security violation: Out of boundary file request.")
-        
+    try:
+        target_path = workspace_module.resolve_path(share, clean_filename, allow_root=False)
+    except workspace_module.WorkspaceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
     if not target_path.exists() or not target_path.is_file():
         raise HTTPException(status_code=404, detail="The requested document file does not exist.")
-        
+
     media_type, _ = guess_type(str(target_path))
     return FileResponse(
-        path=target_path, 
-        media_type=media_type or "application/octet-stream", 
+        path=target_path,
+        media_type=media_type or "application/octet-stream",
         filename=target_path.name
     )
 
@@ -4813,6 +4806,45 @@ async def list_monitor_sessions(admin: str = Depends(admin_auth)):
             "last_seen": sess.get("last_seen"),
             "resource_usage": sess.get("resource_usage", {}),
         })
+    known = {item.get("session_id") for item in sessions}
+    try:
+        project_config = load_config() or {}
+        for share in project_config.get("shares", []):
+            for client in share.get("clients", []):
+                client_id = client.get("id")
+                if not client_id:
+                    continue
+                monitor_id = "client:" + str(client_id)
+                if monitor_id in known:
+                    continue
+                access = client.get("project_access") or (client.get("permissions") or {}).get("project_access") or {}
+                permissions = [key for key in ("read", "write", "upload", "download") if access.get(key)]
+                last_seen = client.get("last_used_at") or client.get("last_seen")
+                active = False
+                if last_seen:
+                    try:
+                        seen_at = datetime.fromisoformat(last_seen)
+                        if seen_at.tzinfo is None:
+                            seen_at = seen_at.replace(tzinfo=timezone.utc)
+                        active = (datetime.now(timezone.utc) - seen_at).total_seconds() <= 900
+                    except (TypeError, ValueError):
+                        pass
+                status_value = "revoked" if client.get("revoked_at") else ("active" if active else "registered")
+                sessions.append({
+                    "session_id": monitor_id,
+                    "client_id": client_id,
+                    "client_type": "project-token",
+                    "identity": client.get("name") or "AI client",
+                    "share_id": share.get("id"),
+                    "workspace_path": share.get("folder"),
+                    "capabilities": permissions,
+                    "status": status_value,
+                    "expires_at": None,
+                    "last_seen": last_seen,
+                    "resource_usage": {},
+                })
+    except Exception:
+        logging.exception("Could not include project-token clients in AI monitor.")
     return JSONResponse({"sessions": sessions})
 
 
@@ -4836,7 +4868,53 @@ async def monitor_events(admin: str = Depends(admin_auth), session_id: str | Non
                 break
         if len(events) >= limit:
             break
-    return JSONResponse({"events": events})
+    # Project-token MCP and REST operations use a separate append-only audit log.
+    # Merge those metadata-only events into the same desktop monitor stream.
+    try:
+        audit_path = workspace_api.AUDIT_PATH
+        if audit_path.exists():
+            from collections import deque as _deque
+            with audit_path.open("r", encoding="utf-8") as stream:
+                audit_lines = list(_deque(stream, maxlen=1000))
+            since_dt = None
+            if since:
+                try:
+                    since_dt = datetime.fromisoformat(since)
+                    if since_dt.tzinfo is None:
+                        since_dt = since_dt.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    raise HTTPException(status_code=400, detail="Invalid since timestamp.")
+            for line in audit_lines:
+                try:
+                    item = json.loads(line)
+                    stamp = datetime.fromisoformat(item.get("at", ""))
+                    if stamp.tzinfo is None:
+                        stamp = stamp.replace(tzinfo=timezone.utc)
+                except (ValueError, TypeError, json.JSONDecodeError):
+                    continue
+                client_id = item.get("client_id")
+                monitor_id = "client:" + str(client_id) if client_id else None
+                if session_id and monitor_id != session_id:
+                    continue
+                if since_dt and stamp <= since_dt:
+                    continue
+                events.append({
+                    "at": item.get("at"),
+                    "session_id": monitor_id or "project-token",
+                    "action": item.get("action", "workspace.activity"),
+                    "detail": {
+                        "share_id": item.get("share_id"),
+                        "path": item.get("path"),
+                        "outcome": item.get("outcome", "success"),
+                        "detail": item.get("detail", ""),
+                    },
+                })
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("Could not merge project audit events into AI monitor.")
+    events.sort(key=lambda item: item.get("at", ""))
+    return JSONResponse({"events": events[-max(1, min(int(limit), 500)):]})
 
 
 @app.get("/api/monitor/events/stream")
@@ -4878,5 +4956,6 @@ async def record_monitor_event(request: Request, admin: str = Depends(admin_auth
 
 
 # Project-scoped HTTP workspace API and remote MCP transport.
-from workspace_api import router as workspace_api_router
+import workspace_api
+workspace_api_router = workspace_api.router
 app.include_router(workspace_api_router)

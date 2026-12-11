@@ -17,6 +17,7 @@ SF2AiS provides an authenticated gateway to selected project folders on your own
 - **Per-identity access:** issue a unique, revocable token for each connected AI or user identity.
 - **Granular file permissions:** independently control Read, Write, Upload, Download and Deny for the project root and individual files or subfolders.
 - **Path overrides:** browse the server-side project tree and add permissions for a selected file or folder. More-specific rules inherit unspecified rights; an explicit Deny always wins.
+- **AI-initiated permission requests:** read-authorized AI clients can request path-scoped Read, Write, Upload or Download access when blocked. Requests remain pending until an owner approves or denies them in AI Realtime Monitor; they never grant themselves access.
 - **Server-side enforcement:** workspace and IDE file APIs, browser workspace operations, uploads and downloads check the authenticated identity's effective permissions.
 - **Capability controls:** CLI, IDE, Git, tunnels and computer-use permissions are separate from file access.
 - **Audit trail:** record identity, share, operation and path metadata without recording tokens or file contents.
