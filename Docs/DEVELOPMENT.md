@@ -26,19 +26,18 @@ Cloudflare tunnel). The **runtime config** is `data/config.json` (gitignored). T
 copy .env.example .env
 ```
 
-Do **not** commit real credentials. `data/config.json` holds bcrypt bcrypt password hashes
+Do **not** commit real credentials. `data/config.json` holds bcrypt password hashes
 and SHA-256 client tokens; it is regenerated on first run by the setup wizard.
 
 ---
 
 ## 3. Start the backend (Windows)
 
-Use the project virtual environment `C:\CreoDevo\SF2AIS\.venv-cua\` and its `uvicorn` and
-`python` executables.
+Create and use a project-local virtual environment from the repository root.
 
 ```bat
-cd C:\CreoDevo\SF2AIS
-set VENV=.venv-cua\Scripts
+py -3.12 -m venv .venv
+set VENV=.venv\Scripts
 %VENV%\python.exe -m pip install -r requirements.txt
 %VENV%\uvicorn.exe main:app --host 127.0.0.1 --port 8000
 ```
@@ -60,7 +59,6 @@ Control:
 ## 4. Start the backend (macOS / Linux)
 
 ```bash
-cd /c/CreoDevo/SF2AIS
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8000
@@ -90,11 +88,11 @@ Use the project venv's `python -m pytest` from the SF2AIS root. The suite lives 
 `tests/` and is configured by `pytest.ini`.
 
 ```bat
-cd C:\CreoDevo\SF2AIS
+cd .
 %VENV%\python.exe -m pytest tests/ -q
 ```
 
-Latest full-suite result (2026-11-13): **108 passed, 2 warnings, 11 subtests passed**. The current warnings are the unknown asyncio_default_fixture_loop_scope pytest option and Starlette's httpx TestClient deprecation. The warning cleanup remains outstanding; do not treat this run as warning-free.
+Latest verified full-suite result (10 Dec 2026): **120 passed, 11 subtests passed**. The repository-level release status records the remaining deployment and external acceptance gates.
 
 Covered areas:
 
@@ -143,7 +141,7 @@ electron 31.7.7.
 
 ### Docker CLI image
 ```bat
-cd C:\CreoDevo\SF2AIS
+cd .
 .\Scripts\build-sandbox.ps1     # or ./Scripts/build-sandbox.sh
 ```
 

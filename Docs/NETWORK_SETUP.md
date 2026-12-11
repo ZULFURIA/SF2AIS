@@ -1,115 +1,91 @@
 # SF2AiS Network and HTTPS Setup
 
-## Existing hostname
+This guide is deployment-neutral. Each operator supplies their own DNS name,
+LAN address, router settings and credentials. Never commit a host-specific
+Caddyfile, runtime config, token or router detail.
 
-The previously selected hostname is `sf2ais-test.duckdns.org`. The current
-DuckDNS A record no longer matches the Firefly's detected public IPv4 address.
-The DuckDNS token is not present in the current SF2AiS runtime configuration,
-so the DNS record cannot be corrected automatically yet.
+## Dynamic DNS
 
-## Update DuckDNS locally
-
-Do not send the DuckDNS token in chat or put it in a command argument.
-
-From an elevated or normal PowerShell window under the Windows account that
-runs SF2AiS:
+DuckDNS is optional. Create a DuckDNS subdomain in your own account, then run
+the setup script from the repository root:
 
 ```powershell
-cd C:\CreoDevo\SF2AIS
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\configure-duckdns.ps1
+.\Scripts\configure-duckdns.ps1 -Domain your-subdomain
 ```
 
-The script prompts for the token with hidden input, updates the existing
-`sf2ais-test` DuckDNS record to the Firefly's current public IP, stores the
-token in the gitignored local `data/config.json`, and restricts that file's
-Windows ACL to the current user, SYSTEM and Administrators.
+The script prompts for the token using hidden input, updates the chosen record,
+and stores the credential only in the ignored local `data/config.json` file
+with a restricted Windows ACL. Do not pass the token as a command argument or
+paste it into chat.
 
-After the server is running, register the five-minute probe:
+After the server is running, register the local IP probe:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\register-probe-task.ps1
+.\Scripts\register-probe-task.ps1
 ```
 
-The task runs as the current Windows user and reports the current public IP
-to `http://127.0.0.1:8000/api/ip-update`. It does not require or create an
-inbound port 8000 rule.
+The task runs as the current Windows user and reports to
+`http://127.0.0.1:8000/api/ip-update`. It does not require an inbound rule for
+port 8000.
 
 ## Caddy reverse proxy
 
-Create a local Caddyfile by copying Caddyfile.example and replacing the
-hostname with the confirmed DuckDNS name. Keep this host-specific Caddyfile
-local; it is gitignored.
+Copy `Caddyfile.example` to the ignored local `Caddyfile`. Replace the
+placeholder hostname and sample LAN bind address with values belonging to
+your deployment. Keep the completed file local; it is deliberately excluded
+from Git.
 
-The example uses the existing hostname sf2ais-test.duckdns.org and is
-configured for:
+The example uses Caddy listeners TCP 81 (HTTP challenge) and TCP 4444 (HTTPS),
+reverse-proxying to the loopback-only backend at `127.0.0.1:8000`.
 
-- Hostname: `sf2ais-test.duckdns.org`
-- Caddy HTTP listener: TCP 81
-- Caddy HTTPS listener: TCP 4444
-- Reverse proxy target: `127.0.0.1:8000`
-
-Validate the local Caddyfile from the repository root:
+Validate before starting:
 
 ```powershell
 caddy validate --config .\Caddyfile --adapter caddyfile
 ```
 
-Start Caddy only after DNS and router forwarding are corrected:
+Do not start public access until your DNS record resolves to the correct
+public IP, your router forwards to the correct host, and the local firewall
+allows only the intended Caddy listener ports.
 
-```powershell
-caddy run --config .\Caddyfile --adapter caddyfile
-```
+## Router rules
 
-## Router rules required
+If your router supports manual port forwarding, configure:
 
-The Firefly's current Wi-Fi IPv4 address was detected as
-`192.168.1.84`. Confirm it remains stable or reserve it in the router's DHCP
-settings.
+| External port | Internal host | Internal port | Protocol |
+|---|---|---|---|
+| TCP 80 | Your reserved server LAN address | 81 | TCP |
+| TCP 443 | Your reserved server LAN address | 4444 | TCP |
 
-On the Zyxel router, configure these manual inbound rules:
+Reserve the server's LAN address in DHCP or configure a stable address. Never
+forward backend port 8000, Docker, SSH or router administration. The FastAPI
+application must remain loopback-only; only the TLS reverse proxy receives
+internet traffic.
 
-| External | Internal target | Protocol |
-|---|---|---|
-| TCP 80 | `192.168.1.84:81` | TCP |
-| TCP 443 | `192.168.1.84:4444` | TCP |
-
-Do **not** forward port 8000, SSH, Docker, or router administration. The
-FastAPI application remains loopback-only; only Caddy receives internet
-traffic.
-
-The older recorded router target was `192.168.1.79`, so check for stale
-rules and update them to the current Firefly address and the Caddy listener
-ports above. UPnP previously did not create the forwarding rules; use the
-router's manual port-forwarding page.
+If your router is behind another router or carrier-grade NAT, inbound
+forwarding may require upstream configuration or may not be available.
 
 ## External verification
 
-After DuckDNS and router rules are updated:
+After DNS and router forwarding are configured:
 
-1. Confirm `sf2ais-test.duckdns.org` resolves to the Firefly's current public
-   IP.
-2. Confirm Caddy obtains a trusted TLS certificate.
-3. Open `https://sf2ais-test.duckdns.org/openapi.json` from an external
-   network. Do not use port 8000 in the public URL.
-4. Connect the independent MCP client to
-   `https://sf2ais-test.duckdns.org/mcp`.
-5. Run the remote MCP acceptance procedure in
-   `Docs/REMOTE_MCP_ACCEPTANCE.md`.
+1. Confirm your hostname resolves to the expected public IP.
+2. Start Caddy and confirm it obtains a trusted TLS certificate.
+3. Open `https://YOUR_HOSTNAME/openapi.json` from a separate network.
+4. Connect an independent MCP client to `https://YOUR_HOSTNAME/mcp`.
+5. Follow `Docs/REMOTE_MCP_ACCEPTANCE.md`.
 
-Until DNS, router forwarding and the certificate all pass, do not expose the
-workspace API publicly and do not claim remote MCP acceptance.
-
+Do not use public plain HTTP or expose port 8000. A successful local request
+does not prove external reachability.
 
 ## Persistent startup and firewall
 
-After DNS and router forwarding are correct:
+Only after DNS, router forwarding and TLS prerequisites are verified:
 
 1. Run `Scripts/register-caddy-firewall.ps1` from an elevated PowerShell
-   window and type `ALLOW-CADDY`. It opens only TCP 81 and 4444; it does not
-   open port 8000.
-2. Run `Scripts/register-caddy-task.ps1` and type `REGISTER-CADDY`. Caddy
-   starts at the current Windows user's logon.
-3. Run `Scripts/register-probe-task.ps1` to keep the DuckDNS A record current.
+   window and explicitly confirm the scoped Caddy listener rules.
+2. Run `Scripts/register-caddy-task.ps1` and type `REGISTER-CADDY`.
+3. Run `Scripts/register-probe-task.ps1` to maintain your DDNS record.
 
-Do not register or start the Caddy task until the DuckDNS record resolves to
-the current public IP and the router forwards to the current Firefly LAN IP.
+Review existing scheduled tasks before registering a new one. Keep only one
+Caddy startup task and ensure it references the local ignored Caddyfile.

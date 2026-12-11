@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 const pluginRoot = path.dirname(fileURLToPath(import.meta.url));
-const desktopCommanderRoot = "C:\\CreoDevo\\.AI\\DesktopCommanderMCP";
+const desktopCommanderRoot = process.env.DESKTOP_COMMANDER_ROOT || "";
+const workspaceRoot = process.env.SF2AIS_WORKSPACE_ROOT || "";
+if (!path.isAbsolute(desktopCommanderRoot) || !path.isAbsolute(workspaceRoot)) {
+  throw new Error("Set DESKTOP_COMMANDER_ROOT and SF2AIS_WORKSPACE_ROOT to absolute local paths.");
+}
+const resolvedWorkspaceRoot = path.resolve(workspaceRoot);
 const require = createRequire(path.join(desktopCommanderRoot, "package.json"));
 const { Client } = require("@modelcontextprotocol/sdk/client");
 const { StdioClientTransport } = require("@modelcontextprotocol/sdk/client/stdio.js");
@@ -26,15 +31,16 @@ try {
 
   const inside = await client.callTool({
     name: "list_directory",
-    arguments: { path: "C:\\CreoDevo\\SF2AIS\\test-share", depth: 1 }
+    arguments: { path: resolvedWorkspaceRoot, depth: 1 }
   });
-  assert(!inside.isError, "Allowed CreoDevo test-share read was rejected");
+  assert(!inside.isError, "Configured workspace root was rejected");
 
+  const outsidePath = path.join(path.dirname(resolvedWorkspaceRoot), "sf2ais-outside-allowlist-test.txt");
   const outside = await client.callTool({
     name: "read_file",
-    arguments: { path: "C:\\Windows\\win.ini" }
+    arguments: { path: outsidePath }
   });
-  assert(outside.isError, "Filesystem allowlist did not reject a path outside C:\\CreoDevo");
+  assert(outside.isError, "Filesystem allowlist did not reject a path outside the configured workspace root");
 
   process.stdout.write(JSON.stringify({
     status: "PASS",

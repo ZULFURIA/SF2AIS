@@ -11,7 +11,7 @@ The browser workspace uses the same renderer and design system. Local-only probe
 ### Development
 
 ```powershell
-Set-Location C:\CreoDevo\SF2AIS\probe-app
+Set-Location .\probe-app
 npm install
 npm run start
 ```

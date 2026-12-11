@@ -294,17 +294,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     if(!rows.length){list.innerHTML='<p class="muted">No activity has been recorded for the selected session yet.</p>';return;}
     list.innerHTML=rows.slice().reverse().map(e=>'<div class="monitor-event-row"><span class="monitor-event-dot"></span><div><b>'+escHtml(e.action||'Activity')+'</b><small>'+escHtml(formatMonitorTime(e.at))+' · Session '+escHtml(e.session_id||'—')+'</small><p>'+escHtml(typeof e.detail==='string'?e.detail:JSON.stringify(e.detail||{}))+'</p></div></div>').join('');
   }
+  function renderAccessRequests(requests){
+    const list=$('monitor-access-request-list');if(!list)return;
+    const rows=Array.isArray(requests)?requests:[];
+    if(!rows.length){list.innerHTML='<p class="muted">No pending AI access requests.</p>';return;}
+    list.innerHTML=rows.map(r=>'<div class="monitor-session-row"><div class="monitor-session-main"><div class="monitor-session-title"><b>'+escHtml(r.client_name||'AI client')+'</b><span class="status-tag neutral">Pending approval</span></div><small>Share '+escHtml(r.share_name||r.share_id||'—')+' · Path '+escHtml(r.path||'/')+'</small><small>Requested: '+escHtml((r.permissions||[]).join(', '))+' · '+escHtml(formatMonitorTime(r.created_at))+'</small><p>'+escHtml(r.reason||'No reason supplied')+'</p></div><div class="page-actions"><button class="btn primary" data-access-request-decision="approve" data-access-request-id="'+escHtml(r.id)+'">Approve</button><button class="btn danger" data-access-request-decision="deny" data-access-request-id="'+escHtml(r.id)+'">Deny</button></div></div>').join('');
+  }
   async function refreshMonitor(){
     if(monitorBusy||!$('page-monitor')?.classList.contains('active'))return;
     monitorBusy=true;
     const state=$('monitor-connection-state');
     try{
-      const [sessionResult,eventResult]=await Promise.all([
+      const [sessionResult,eventResult,requestResult]=await Promise.all([
         apiCall('GET','/api/monitor/sessions'),
-        apiCall('GET','/api/monitor/events?limit=100'+($('monitor-session-filter')?.value?'&session_id='+encodeURIComponent($('monitor-session-filter').value):''))
+        apiCall('GET','/api/monitor/events?limit=100'+($('monitor-session-filter')?.value?'&session_id='+encodeURIComponent($('monitor-session-filter').value):'')),
+        apiCall('GET','/api/desktop/access-requests?status=pending')
       ]);
       renderMonitorSessions(sessionResult?.sessions||[]);
       renderMonitorEvents(eventResult?.events||[]);
+      renderAccessRequests(requestResult?.requests||[]);
       state.textContent='Connected · updating';
       $('monitor-updated-at').textContent='Updated '+new Date().toLocaleTimeString();
     }catch(error){
@@ -322,6 +330,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('sf2ais:monitor-visible',()=>{refreshMonitor();configureMonitorPolling();});
   document.addEventListener('sf2ais:monitor-hidden',()=>{if(monitorTimer){clearInterval(monitorTimer);monitorTimer=null;}});
   $('btn-monitor-refresh')?.addEventListener('click',()=>refreshMonitor());
+  $('monitor-access-request-list')?.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-access-request-decision]');if(!button)return;
+    const id=button.dataset.accessRequestId,decision=button.dataset.accessRequestDecision;
+    if(!id||!['approve','deny'].includes(decision))return;
+    button.disabled=true;
+    try{
+      await apiCall('POST','/api/desktop/access-requests/'+encodeURIComponent(id)+'/decision',{decision});
+      toast(decision==='approve'?'AI access request approved.':'AI access request denied.');
+      await refreshMonitor();
+    }catch(error){toast(error.message,true);button.disabled=false;}
+  });
   document.querySelectorAll('[data-installer-platform]').forEach(button=>button.addEventListener('click',async()=>{
     const platform=button.dataset.installerPlatform,arch=button.dataset.installerArch;
     const status=$('installer-download-status');button.disabled=true;status.textContent='Preparing '+platform+' '+arch+' installer…';

@@ -1,6 +1,8 @@
 services:
   sf2ais:
     build: .
+    image: sf2ais:ci
+    pull_policy: build
     container_name: sf2ais
     ports:
       - "127.0.0.1:8000:8000"
@@ -13,10 +15,10 @@ services:
       - "8000"
       - --proxy-headers
       - --forwarded-allow-ips
-      - "127.0.0.1,::1"
+      - "127.0.0.1,::1,${SF2AIS_DOCKER_GATEWAY:-172.30.240.1}"
     environment:
       CONFIG_PATH: /app/data/config.json
-      SF2AIS_TRUSTED_PROXY_IPS: "127.0.0.1,::1"
+      SF2AIS_TRUSTED_PROXY_IPS: "127.0.0.1,::1,${SF2AIS_DOCKER_GATEWAY:-172.30.240.1}"
     volumes:
       - ./data:/app/data
       - ./shared_files:/app/shared_files
@@ -25,3 +27,13 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    networks:
+      - sf2ais
+
+networks:
+  sf2ais:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SF2AIS_DOCKER_SUBNET:-172.30.240.0/24}
+          gateway: ${SF2AIS_DOCKER_GATEWAY:-172.30.240.1}

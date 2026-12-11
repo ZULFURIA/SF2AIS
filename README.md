@@ -17,6 +17,7 @@ SF2AiS provides an authenticated gateway to selected project folders on your own
 - **Per-identity access:** issue a unique, revocable token for each connected AI or user identity.
 - **Granular file permissions:** independently control Read, Write, Upload, Download and Deny for the project root and individual files or subfolders.
 - **Path overrides:** browse the server-side project tree and add permissions for a selected file or folder. More-specific rules inherit unspecified rights; an explicit Deny always wins.
+- **AI-initiated permission requests:** read-authorized AI clients can request path-scoped Read, Write, Upload or Download access when blocked. Requests remain pending until an owner approves or denies them in AI Realtime Monitor; they never grant themselves access.
 - **Server-side enforcement:** workspace and IDE file APIs, browser workspace operations, uploads and downloads check the authenticated identity's effective permissions.
 - **Capability controls:** CLI, IDE, Git, tunnels and computer-use permissions are separate from file access.
 - **Audit trail:** record identity, share, operation and path metadata without recording tokens or file contents.
@@ -62,12 +63,13 @@ clients and MCP clients. The supported endpoint is:
 - Authentication: Authorization: Bearer <client-token>
 - Transport: HTTPS with JSON-RPC 2.0 / MCP Streamable HTTP
 
-ChatGPT plan requirement: OpenAI currently limits native custom MCP server
-connections to ChatGPT Business and Enterprise/Edu workspaces on web. This
-ChatGPT account is on Free, so it cannot currently create the required native
-custom MCP connection. SF2AiS remains a standard Streamable HTTP MCP server
-for other compatible clients, but testing with another client would not meet
-the specific ChatGPT-as-client acceptance criterion.
+Provider compatibility: SF2AiS uses standard MCP Streamable HTTP with
+bearer-token authentication. Any AI application or agent that supports remote
+Streamable HTTP MCP over HTTPS can connect, subject to that provider's own
+connector availability and account-tier restrictions. The recommended
+acceptance route is a free AI client with remote MCP support; SF2AiS does not
+require a paid AI-provider subscription. A second independent provider should
+also be tested using a separate client identity and token.
 
 The remote MCP identity is separate from Desktop Commander and does not need
 a local plugin, stdio process, or local-machine connector. The remote tool
@@ -76,24 +78,29 @@ file write, directory creation, file move, upload and download. It does not
 expose file deletion, host CLI, Git writes, IDE process access, tunnels,
 computer-use or GUI control.
 
-The recommended Firefly identity is provisioned locally with:
+A remote AI identity is provisioned for one explicitly selected project
+folder with:
 
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\chatgpt-sf2ais\provision-chatgpt-client.ps1
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\integrations\remote-mcp\provision-ai-client.ps1 -Folder "C:\Path\To\Your\Project" -ProfileId project-client
 
-The script defaults to the CreoDevo root, requires explicit confirmation,
-prompts for administrator credentials over loopback, and stores the
-one-time client token using Windows DPAPI. Protected paths such as .AI,
-.hermes, private keys, shared/datastore and SF2AIS/data remain excluded.
+The script requires the exact folder and an explicit confirmation, prompts
+for administrator credentials over loopback, and stores the one-time client
+token using Windows DPAPI. Protected paths such as .AI, .hermes, private keys,
+shared/datastore and SF2AIS/data remain excluded.
 
 The local stdio bridge in integrations/chatgpt-sf2ais is optional legacy
 development tooling and is not used for the remote acceptance test. The
 required test must connect directly to the HTTPS /mcp endpoint without
 Desktop Commander or another local-machine connector.
 
-Remote acceptance is not yet complete. It requires a current DuckDNS record,
-router forwarding, a trusted Caddy TLS certificate, a dedicated client
-identity, and the external read/write/read-back/revocation test described in
-Docs/REMOTE_MCP_ACCEPTANCE.md.
+The development deployment's public DNS, router forwarding, trusted Caddy
+TLS certificate and external HTTPS/MCP authentication boundary have been
+verified. Independent AI-client acceptance is still outstanding: connect a
+free Claude custom connector first, then a second independent client such as
+Google Antigravity, using separate SF2AiS identities. Complete the external
+read/write/read-back, protected-path, upload/download, audit and revocation
+checks in Docs/REMOTE_MCP_ACCEPTANCE.md. These development-host results do
+not configure or certify a new operator's deployment.
 
 ## Start the server
 
@@ -131,7 +138,7 @@ Source: probe-app/
 
 ```powershell
 cd probe-app
-npm install
+npm ci
 npm run build:dir
 ```
 
@@ -154,14 +161,20 @@ See the Operations Guide for detailed procedures, backup, recovery, audit review
 ## Tests
 
 ```powershell
+python -m pip install -r requirements-dev.txt
+python -m pip install pip-audit
+pip-audit -r requirements-dev.txt
 python -m py_compile main.py project_access.py
 python -m pytest tests -q
 node --check probe-app\renderer\app.js
 cd probe-app
+npm ci
+npm audit --audit-level=low
+cmd /d /c "npm sbom --sbom-format cyclonedx > sbom-electron.cdx.json"
 npm run build:dir
 ```
 
-The permission-specific regression tests are in tests/test_project_access.py.
+The permission-specific regression tests are in tests/test_project_access.py. CI also generates a license-enriched CycloneDX SBOM from the installed Python environment and uploads it alongside the Electron SBOM.
 
 ## Documentation
 

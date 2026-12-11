@@ -144,6 +144,14 @@ class WorkspaceApiTests(unittest.TestCase):
         response = self.client.get("/files/download/.env", auth=self.auth)
         self.assertEqual(response.status_code, 403)
 
+    def test_legacy_download_uses_canonical_workspace_resolver(self):
+        (self.root / "safe.txt").write_text("safe", encoding="utf-8")
+        with patch.object(main.workspace_module, "resolve_path",
+                          side_effect=main.workspace_module.WorkspaceError("Path escapes the shared workspace.", 403)) as resolver:
+            response = self.client.get("/files/download/safe.txt", auth=self.auth)
+        self.assertEqual(response.status_code, 403)
+        resolver.assert_called_once_with(self.share, "safe.txt", allow_root=False)
+
     def test_unisolated_tunnel_is_rejected(self):
         response = self.client.post("/tunnel/open", json={"local_port": 3000}, auth=self.auth)
         self.assertEqual(response.status_code, 403)

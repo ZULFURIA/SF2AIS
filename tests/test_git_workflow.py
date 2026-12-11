@@ -16,7 +16,7 @@ class GitWorkflowTests(unittest.TestCase):
         self.share = {"folder": str(self.root)}
         self.run_git("init", "-b", "main")
         self.run_git("config", "user.name", "Sf2AiS Test")
-        self.run_git("config", "user.email", "sf2ais-test@example.invalid")
+        self.run_git("config", "user.email", "test@example.invalid")
         (self.root / "README.md").write_text("initial\n", encoding="utf-8")
         self.run_git("add", "README.md")
         self.run_git("commit", "-m", "initial")

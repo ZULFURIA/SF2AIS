@@ -16,8 +16,13 @@
     "build:mac": "electron-builder --mac"
   },
   "devDependencies": {
-    "electron": "^31.7.7",
-    "electron-builder": "^24.13.0"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.1"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.10",
+    "tar": "8.0.2"
   },
   "build": {
     "appId": "com.creodevo.sf2ais",
@@ -118,6 +123,6 @@
     ]
   },
   "allowScripts": {
-    "electron@31.7.7": true
+    "electron@45.7.0": true
   }
 }

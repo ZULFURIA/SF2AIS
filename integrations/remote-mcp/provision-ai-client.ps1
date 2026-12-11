@@ -1,15 +1,37 @@
 param(
-    [string]$Folder = "C:\CreoDevo",
-    [string]$ProfileId = "creodevo-workspace",
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$Folder,
+    [string]$ProfileId = "project-client",
     [string]$BaseUrl = "http://127.0.0.1:8000"
 )
 $ErrorActionPreference = "Stop"
 
-$workspaceRoot = [System.IO.Path]::GetFullPath("C:\CreoDevo").TrimEnd('\')
-$resolvedFolder = (Resolve-Path -LiteralPath $Folder -ErrorAction Stop).ProviderPath.TrimEnd('\')
-if (($resolvedFolder -ine $workspaceRoot) -and -not $resolvedFolder.StartsWith($workspaceRoot + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Share folder must be C:\CreoDevo or a subdirectory."
+$resolvedFolder = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Folder -ErrorAction Stop).ProviderPath)
+if (-not (Test-Path -LiteralPath $resolvedFolder -PathType Container)) {
+    throw "The selected project folder must already exist."
 }
+
+# PowerShell/.NET path normalization can preserve a junction or symlink alias.
+# Reject reparse points in every path component so an alias cannot expose a drive root.
+$currentPath = $resolvedFolder
+while (-not [string]::IsNullOrWhiteSpace($currentPath)) {
+    $pathItem = Get-Item -LiteralPath $currentPath -Force -ErrorAction Stop
+    if (($pathItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Project folder paths cannot traverse symbolic links, junctions, or other reparse points. Select the real folder path."
+    }
+    $parentItem = [System.IO.Directory]::GetParent($pathItem.FullName)
+    if ($null -eq $parentItem) {
+        break
+    }
+    $currentPath = $parentItem.FullName
+}
+
+$folderRoot = [System.IO.Path]::GetPathRoot($resolvedFolder)
+if ($resolvedFolder.TrimEnd('\') -ieq $folderRoot.TrimEnd('\')) {
+    throw "Select a project folder below the filesystem root; drive roots cannot be provisioned as project shares."
+}
+$resolvedFolder = $resolvedFolder.TrimEnd('\')
 if ($ProfileId -notmatch '^[a-z0-9][a-z0-9-]{0,47}$') { throw "Invalid profile ID." }
 $base = [Uri]$BaseUrl
 if ($base.Scheme -ne "http" -or $base.Host -notin @("127.0.0.1", "localhost", "::1")) {
@@ -26,22 +48,21 @@ Write-Output "Provisioning only this project scope: $resolvedFolder"
 Write-Output "Transport: remote HTTPS MCP; no Desktop Commander or local stdio plugin."
 Write-Output "Enabled: project read, write, upload and download."
 Write-Output "Disabled: host CLI, IDE, Git writes, tunnels, computer use and file deletion."
-if ($resolvedFolder -ieq $workspaceRoot) {
-    Write-Output "Protected directories and credential files remain blocked by SF2AiS path policy."
-    $approval = Read-Host "Sharing the CreoDevo root is broad. Type PROVISION-CREODEVO to continue"
-}
-else {
-    $approval = Read-Host "Type PROVISION-PROJECT to continue"
-}
-$expectedApproval = if ($resolvedFolder -ieq $workspaceRoot) { "PROVISION-CREODEVO" } else { "PROVISION-PROJECT" }
-if ($approval -cne $expectedApproval) { throw "Provisioning cancelled." }
+$approval = Read-Host "Confirm this exact project folder. Type PROVISION-PROJECT to continue"
+if ($approval -cne "PROVISION-PROJECT") { throw "Provisioning cancelled." }
 
 $null = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/openapi.json") -Method Get -TimeoutSec 5
-$credential = Get-Credential -Message "SF2AiS local administrator credentials (used only over loopback)"
-if (-not $credential) { throw "Administrator authentication was cancelled." }
+$adminUser = Read-Host "SF2AiS local administrator username"
+$adminPassword = Read-Host "SF2AiS local administrator password" -AsSecureString
+if ([string]::IsNullOrWhiteSpace($adminUser) -or -not $adminPassword -or $adminPassword.Length -eq 0) {
+    throw "Administrator authentication was cancelled."
+}
+$credential = [System.Management.Automation.PSCredential]::new($adminUser, $adminPassword)
 $pair = $credential.UserName + ":" + $credential.GetNetworkCredential().Password
 $headers = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)) }
 $pair = $null
+$adminPassword.Dispose()
+$adminPassword = $null
 
 $state = Invoke-RestMethod -Uri ($BaseUrl.TrimEnd('/') + "/api/desktop/state") -Headers $headers -Method Get -TimeoutSec 10
 if (-not $state.capabilities.remote_mcp -or -not $state.capabilities.workspace_api) {
@@ -77,7 +98,6 @@ if ($matches.Count -eq 1) {
 else {
     $shareBody = @{
         folder = $resolvedFolder
-        allow_workspace_root = ($resolvedFolder -ieq $workspaceRoot)
         workspace_write_enabled = $true
         cli_enabled = $false
         ide_enabled = $false
@@ -159,6 +179,10 @@ catch {
     throw
 }
 finally {
+    if ($adminPassword -is [System.Security.SecureString]) {
+        $adminPassword.Dispose()
+    }
+    $adminPassword = $null
     $headers = $null
     $credential = $null
     $token = $null

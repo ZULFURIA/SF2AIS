@@ -3,7 +3,7 @@
   "mcpServers": {
     "desktop-commander": {
       "type": "stdio",
-      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "command": "node",
       "args": ["${PLUGIN_ROOT}/launcher.mjs"],
       "cwd": "${PLUGIN_ROOT}"
     }

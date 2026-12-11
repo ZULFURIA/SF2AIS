@@ -1,142 +1,111 @@
 # SF2AiS Release Readiness Status
 
-_Updated: 10 December 2026_
+_Repository-level status template. Deployment-specific values and credentials
+must remain in each operator's ignored local configuration._
 
 ## Release decision
 
-**NOT READY FOR BETA RELEASE.** The project-access and provider-independent
-remote MCP work is in the integration stage. Local automated tests pass, but
-public HTTPS, external AI-client acceptance, and deployment verification
-remain outstanding. The personal/noncommercial and commercial licensing
-model has been updated to v1.1; legal review and publication of the standard
-commercial offer are still required.
+**NOT READY FOR BETA RELEASE.** The repository contains the core project
+access controls, provider-independent remote MCP implementation, Docker
+hardening and local acceptance tests. Each deployment still requires its own
+external HTTPS, independent AI-client acceptance, recovery and security
+verification. Legal and commercial publication requirements also remain.
 
-## Implemented and locally verified
+## Implemented and locally verified in development
 
-- Per-identity project tokens with SHA-256 hashes at rest and revocation.
-- Per-identity Read, Write, Upload and Download permissions, including
-  path-specific allow/deny rules.
-- Protected path handling for credentials, private keys, hidden agent state,
-  shared/datastore and SF2AIS/data.
-- Share-level write master gate plus per-identity permission enforcement.
-- Remote Streamable HTTP MCP endpoint at POST /mcp with bearer-token
-  authentication and standard JSON-RPC 2.0 request handling.
-- Remote MCP tools for project status, listing, search, file read/write,
-  directory creation, file move, upload and download.
+- Per-identity project tokens stored as SHA-256 hashes and revocable.
+- Read, Write, Upload and Download permissions with path-specific allow/deny
+  rules and a share-level write master gate.
+- Protected-path handling for credentials, private keys, hidden agent state,
+  shared/datastore and application runtime configuration.
+- Remote Streamable HTTP MCP endpoint with bearer-token authentication and
+  JSON-RPC 2.0 request handling.
+- Project status, listing, search, file read/write, directory creation, move,
+  upload and download tools.
 - No remote MCP tools for deletion, host CLI, Git writes, IDE process access,
   tunnels, computer use or GUI control.
-- AI REST identities are also denied path deletion and directory moves.
-  File moves remain share-scoped and permission-checked.
-- Metadata-only audit events; tokens and file contents are not returned by
-  the audit API.
-- Windows DPAPI client provisioning, hidden local administrator credential
-  prompt, secure token storage and local clipboard helper.
-- Provider-independent AI client provisioner with distinct token profiles;
-  multiple identities can share a safe, dedicated workspace share.
-- Custom Sf2AiS Community and Commercial License v1.1: free personal/home
-  and noncommercial development use; standard commercial licensing path;
-  separate written rights for OEM, resale, white-label and redistribution.
-- Root license pointer, commercial licensing policy, README and desktop/VS
-  Code package license metadata aligned to the custom license identifier.
-- DuckDNS update and recurring local IP probe scripts.
-- Caddy configuration for host TCP 81/4444 and reverse proxy to loopback
-  TCP 8000.
-- Windows Firewall and logon startup task scripts for Caddy.
-- Docker image allowlist includes the workspace API and project ACL modules.
-- Docker Compose publishes port 8000 on loopback only and drops container
-  capabilities.
+- Metadata-only audit events; tokens and file contents are not returned.
+- Windows DPAPI client provisioning and secure local token storage.
+- Provider-independent AI client provisioning with distinct identities.
+- Personal/noncommercial and commercial licensing policy documents.
+- DuckDNS updater, recurring local IP probe and Caddy example configuration.
+- Docker Compose backend published on loopback only, dedicated bridge
+  networking, explicit trusted proxy gateway, dropped capabilities and
+  no-new-privileges.
 
-## Verification results
+## Verification record
 
-| Check | Result |
+| Check | Development result |
 |---|---|
-| Full Python test suite | 119 passed, 11 subtests passed (10 Dec 2026) |
-| Python compileall | PASS |
-| Remote MCP Node syntax | PASS |
+| Full Python suite | 120 passed; 11 subtests passed; one Starlette TestClient deprecation warning remains (10 Dec 2026) |
+| Python compilation | Passed |
+| Remote MCP Node syntax | Passed |
 | Remote MCP Node mock tests | 4/4 passed |
-| PowerShell syntax parsing | 6 provisioning/token/DDNS scripts parsed successfully |
-| Package metadata JSON | PASS |
-| Caddy example validation | PASS |
-| Git whitespace/diff check | PASS |
-| Licensing document consistency | PASS; legal review and pricing schedule remain open |
-| Docker image build/runtime | BLOCKED — Docker Desktop Linux engine is not running |
-| GitHub Actions | NOT VERIFIED — prior workflow attempts were blocked by account billing/spending restrictions |
-| External DNS/TLS | BLOCKED — DuckDNS A record does not match current public IP; token has not been installed in local runtime config |
-| Router forwarding | NOT VERIFIED — Firefly LAN address is 192.168.1.84; router rules are not confirmed |
-| Caddy process | NOT RUNNING — configuration validates, but public DNS and router forwarding are not ready |
-| Remote AI-client acceptance | NOT RUN — public HTTPS and a provisioned external AI identity are not ready |
+| PowerShell syntax | 15 project scripts parsed successfully; drive-root provisioning regression checks passed |
+| Caddy example validation | Passed |
+| Docker image build | Passed |
+| Isolated Docker Compose runtime | Healthy; proxy trust, MCP initialize, least-privilege tool list, read/write/read-back and protected-path denial verified; Compose now rebuilds from the current checkout instead of reusing a stale fixed tag |
+| Git whitespace/diff checks | Passed |
+| GitHub Actions | Run #13 passed all three jobs: Python/Node/Docker, Windows PowerShell and Electron desktop audit/build; the Compose stale-image regression is added in this review revision (10 Dec 2026) |
+| External HTTPS deployment | DuckDNS matched current public IP; Let's Encrypt certificate trusted; external HTTP redirects to HTTPS; OpenAPI returned 200; unauthenticated MCP returned 401 (10 Dec 2026) |
+| Persistent Caddy startup | Current Caddy logon task registered; obsolete legacy gateway task disabled |
+| Clean-clone portability | Fresh separate Windows checkout installed pinned Python dev dependencies, passed 120 Python tests + 11 subtests, compileall, Node syntax checks and first-run setup smoke test |
+| Python dependency lock | Runtime and dev dependencies pinned to the versions used by the passing Linux container and clean Windows test environment; pip check passed |
+| Python dependency audit | pip-audit reported no known vulnerabilities in the locked runtime and development dependency set |
+| CycloneDX SBOM | License-enriched Python environment SBOM validated with 30 components, zero missing license records and four embedded license texts; Electron SBOM has 258 components and complete license metadata. CI uploads both SBOMs as workflow artifacts |
+| Electron clean install | Fresh clone completed npm ci with Electron 45.7.0 and electron-builder 26.18.1; top-level dependency check passed |
+| Electron npm audit | Zero vulnerabilities at all severity levels in the locked clean-clone dependency tree; glob, minimatch and tar are explicitly overridden to audited versions |
+| Electron Windows packaging | Windows x64 unpacked desktop build completed locally with Electron 45.7.0 and electron-builder 26.18.1; no code-signing certificate is configured, so signing is skipped |
+| Electron startup smoke | Packaged app main process launched with an isolated empty profile and initialized its user-data directories without loading deployment credentials |
+| Electron CI acceptance | Dedicated Windows CI job passed on run #13: locked npm ci, zero-vulnerability npm audit, Electron SBOM upload and Windows x64 packaging |
 
-The 118-test suite includes the project-access tests, legacy workspace and
-network tests, remote MCP API tests, protected-path checks, token revocation,
-upload/download and security battery. The four Node tests use a mock HTTP
-server; they are not proof of real external Firefly access.
+These are development-machine results, not a certification of any operator's
+deployment or public endpoint. External MCP reachability and unauthenticated
+rejection are not substitutes for independent AI-client acceptance.
 
-## Required P0 acceptance steps
+## Deployment acceptance gates
 
-1. **Update DuckDNS locally.** Run
-   Scripts/configure-duckdns.ps1 on the Firefly and enter the DuckDNS token
-   at its hidden prompt. The credential file is not imported into chat or
-   placed in a command line. The script stores the token only in the
-   gitignored data/config.json with a restricted Windows ACL.
-2. **Verify router forwarding.** Reserve the Firefly's current LAN address
-   192.168.1.84. Forward external TCP 80 to host TCP 81 and external TCP
-   443 to host TCP 4444. Do not forward port 8000, SSH, Docker or router admin.
-3. **Configure and start Caddy.** Validate Caddyfile, register the narrowly
-   scoped firewall rules after owner confirmation, then start Caddy. Confirm
-   a trusted certificate from an external network.
-4. **Provision an AI identity.** Run
-   integrations/remote-mcp/provision-ai-client.ps1 locally. The default
-   scope is C:\CreoDevo and requires the explicit PROVISION-CREODEVO
-   confirmation. Give each provider/client a separate profile ID and token.
-   The identity receives only Read, Write, Upload and Download. Keep host
-   CLI, IDE, Git writes, tunnels, computer-use and deletion disabled.
-5. **Connect a free AI client.** Choose an AI application or agent whose
-   current free tier supports remote Streamable HTTP MCP over HTTPS with a
-   bearer token. Connect to https://sf2ais-test.duckdns.org/mcp using its
-   secure credential field. Provider account restrictions are independent
-   of SF2AiS; a paid AI plan is not a prerequisite imposed by this project.
-6. **Perform the acceptance procedure.** Follow
-   Docs/REMOTE_MCP_ACCEPTANCE.md from the independent AI browser/MCP surface.
-   Do not use Desktop Commander, Remote Desktop Commander, a local stdio
-   plugin, or another local-machine connector for acceptance operations.
-7. **Repeat with a second provider.** Provision a second identity with a
-   different profile ID and token. Verify status and read access through the
-   same HTTPS endpoint, then revoke the second test identity.
-8. **Revoke and retest.** Revoke the first test identity and verify the same
-   external MCP client receives an authentication failure. Inspect audit
-   metadata and confirm no token or file contents were logged.
-9. **Deployment test.** Start Docker Desktop and build/run the image, or
-   document a tested native Windows service deployment. Verify restart and
-   persistence before production.
+Every deployment owner must verify and record the following privately:
 
-## Remaining P1 work
+1. Configure a unique administrator credential and private runtime config.
+2. Configure the operator's own DDNS hostname and token, if DDNS is used.
+3. Configure the operator's own Caddyfile, LAN address and router forwarding.
+4. Keep backend port 8000 private; expose only the TLS reverse proxy.
+5. Verify trusted external TLS from a separate network.
+6. Provision a dedicated AI identity with minimum required permissions.
+7. Complete the independent free AI-client acceptance procedure.
+8. Repeat with a second provider and separate identity.
+9. Revoke test identities and verify access denial and audit behaviour.
+10. Verify restart, backup and restore, persistence and log rotation.
+11. Review the host OS, firewall, Docker boundaries and third-party components.
 
-- Legal review of the custom license under South African and relevant
+Do not put hostnames, LAN/public IPs, Windows account names, share paths,
+tokens, passwords or runtime configuration into tracked files.
+
+## Remaining project-level work
+
+- Complete independent AI-client acceptance with Claude Free and a second
+  independent client using separate SF2AiS identities, including revocation.
+- Confirm the required CI check is enforced on the default branch.
+- Complete legal review of the custom licence under South African and relevant
   international law.
 - Publish the Standard Commercial License schedule and pricing before
-  accepting self-service commercial orders; define support, updates, warranty,
-  liability, renewal and cancellation terms.
-- Confirm contributor ownership/assignment or contributor license terms.
-- Validate Caddy's trusted-proxy handling against the actual Windows native
-  service deployment and optional Docker deployment.
-- Run the Docker image build and container restart/persistence test.
-- Pin runtime dependencies, generate an SBOM and review third-party licences.
-- Review the CUA upstream submodule and vendor payload separately; do not
-  expose computer-use capabilities through the remote MCP identity.
+  accepting self-service commercial orders.
+- Confirm contributor ownership/assignment or contributor licence terms.
+- Re-review CycloneDX SBOMs on every dependency change and archive release-specific artifacts.
+- Produce a signed Windows installer and preserve reproducible release artifacts once signing credentials are available.
+- Keep the zero-vulnerability Electron dependency lock current and review advisories on every dependency update.
+- Review upstream computer-use and third-party vendor payloads separately.
+- Complete independent external security review before broad public exposure.
 - Reconcile desktop installer version metadata and release artifacts.
-- Restore/verify GitHub Actions after the account billing restriction is
-  resolved.
-- Complete backup/restore, audit rotation and concurrency tests.
-- Perform an external security review before broad public exposure.
 
 ## Acceptance boundary
 
-The required success criterion is that an independent free AI client can
-access the actual Firefly and authorized CreoDevo workspace through SF2AiS
-using browser/HTTP/HTTPS/MCP only, without Desktop Commander, Remote Desktop
-Commander, a local stdio plugin or another local-machine connector. A second
-independent AI client must also connect using its own identity and token.
-ChatGPT's plan-specific custom connector availability is not a blocker to
-this provider-independent acceptance objective.
+The beta release criterion is an independent AI client accessing an
+authorized project share through the actual deployed HTTPS/MCP endpoint,
+without Desktop Commander, Remote Desktop Commander, a local stdio plugin or
+another local-machine connector. Unit tests and local requests do not satisfy
+this criterion.
 
-Do not mark SF2AiS beta-ready until all P0 acceptance steps pass.
+Until every required gate has evidence, retain the **NOT READY** release
+status.
