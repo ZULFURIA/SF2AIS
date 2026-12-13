@@ -216,7 +216,7 @@ A more-specific rule can narrow inherited rights. **Deny always wins** and block
 
 ### Important capability warnings
 
-- CLI can reach the mounted project as a whole. It is not suitable for a client that must be restricted to selected files or subfolders.
+- CLI jobs run in an isolated Docker snapshot. By default, a job can access the selected share; pass a validated `scope_path` to confine a job to one subfolder. CLI scope is not a file-only permission boundary, so use project file permissions when access must be limited to individual files.
 - Git operations can affect repository-wide state. Grant Git stage/commit/push only to a trusted client and only when needed.
 - IDE access is separate from ordinary file access.
 - A network tunnel can expose a local development service. Leave it disabled unless a specific, approved task needs it.
