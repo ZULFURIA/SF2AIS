@@ -2687,13 +2687,28 @@ async def workspace_upload(request: Request, path: str = Form(...), file: Upload
         await file.close()
 
 
+def resolve_git_share(share: dict, repo_path: str = "", access: str = "read") -> dict:
+    """Resolve a Git repository strictly inside the authenticated share."""
+    try:
+        relative = workspace_module._normalise_relative(repo_path or "")
+        if not relative:
+            repo_root = workspace_module.resolve_path(share, "")
+        else:
+            require_project_permission(share, relative, access)
+            repo_root = workspace_module.resolve_path(share, relative, allow_root=False)
+    except workspace_module.WorkspaceError as exc:
+        workspace_error_response(exc)
+    if not repo_root.is_dir() or not (repo_root / ".git").exists():
+        raise HTTPException(status_code=404, detail="The selected path is not a Git working tree.")
+    return {**share, "folder": str(repo_root)}
+
+
 @app.get("/api/workspace/git/status")
-def workspace_git_status(request: Request, share: dict = Depends(share_auth)):
+def workspace_git_status(request: Request, repo_path: str = "", share: dict = Depends(share_auth)):
     require_git_read_access(share)
-    root = Path(share["folder"]).resolve()
-    if not (root / ".git").exists():
-        raise HTTPException(status_code=404, detail="This share is not a Git working tree.")
-    git = shutil.which("git")
+    git_share = resolve_git_share(share, repo_path, "read")
+    root = Path(git_share["folder"]).resolve()
+    git = git_workflow_module.git_binary()
     if not git:
         raise HTTPException(status_code=503, detail="Git is not installed on the server.")
     excludes = [
@@ -2709,7 +2724,7 @@ def workspace_git_status(request: Request, share: dict = Depends(share_auth)):
         raise HTTPException(status_code=504, detail="Git status timed out.")
     if result.returncode:
         raise HTTPException(status_code=500, detail=(result.stderr or "Git status failed.")[:1000])
-    audit_event("git.status", share, request)
+    audit_event("git.status", share, request, repo_path)
     return {"status": result.stdout[:20000]}
 
 
@@ -2721,8 +2736,17 @@ async def workspace_git_stage(request: Request, share: dict = Depends(share_auth
         data = await request.json()
         if data.get("confirm") != "STAGE":
             raise HTTPException(status_code=400, detail='Explicit confirmation required: confirm="STAGE".')
-        result = git_workflow_module.stage_files(share, data.get("paths"))
-        audit_event("git.stage", share, request, details={"paths": result["staged"]})
+        repo_path = data.get("repo_path") or ""
+        git_share = resolve_git_share(share, repo_path, "write")
+        paths = data.get("paths")
+        if not isinstance(paths, list):
+            raise HTTPException(status_code=400, detail="Explicit file paths are required.")
+        for item in paths:
+            rel = workspace_module._normalise_relative(item)
+            full = "/".join(part for part in (repo_path.replace("\\", "/").strip("/"), rel) if part)
+            require_project_permission(share, full, "write")
+        result = git_workflow_module.stage_files(git_share, paths)
+        audit_event("git.stage", share, request, repo_path, {"paths": result["staged"]})
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
@@ -2736,8 +2760,10 @@ async def workspace_git_commit(request: Request, share: dict = Depends(share_aut
         data = await request.json()
         if data.get("confirm") != "COMMIT":
             raise HTTPException(status_code=400, detail='Explicit confirmation required: confirm="COMMIT".')
-        result = git_workflow_module.commit_staged(share, data.get("message"))
-        audit_event("git.commit", share, request, details={"commit": result["commit"]})
+        repo_path = data.get("repo_path") or ""
+        git_share = resolve_git_share(share, repo_path, "write")
+        result = git_workflow_module.commit_staged(git_share, data.get("message"))
+        audit_event("git.commit", share, request, repo_path, {"commit": result["commit"]})
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
@@ -2751,67 +2777,69 @@ async def workspace_git_push(request: Request, share: dict = Depends(share_auth)
         data = await request.json()
         if data.get("confirm") != "PUSH":
             raise HTTPException(status_code=400, detail='Explicit confirmation required: confirm="PUSH".')
-        result = git_workflow_module.push_branch(share, data.get("remote", "origin"), data.get("branch"))
-        audit_event("git.push", share, request, details={"remote": result["remote"], "branch": result["branch"]})
+        repo_path = data.get("repo_path") or ""
+        git_share = resolve_git_share(share, repo_path, "write")
+        result = git_workflow_module.push_branch(git_share, data.get("remote", "origin"), data.get("branch"))
+        audit_event("git.push", share, request, repo_path, {"remote": result["remote"], "branch": result["branch"]})
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @app.get("/api/workspace/git/staged")
-def workspace_git_staged(request: Request, share: dict = Depends(share_auth)):
+def workspace_git_staged(request: Request, repo_path: str = "", share: dict = Depends(share_auth)):
     require_git_read_access(share)
+    git_share = resolve_git_share(share, repo_path, "read")
     try:
-        result = git_workflow_module.staged_changes(share)
-        audit_event("git.staged", share, request, details={"file_count": result["file_count"]})
+        result = git_workflow_module.staged_changes(git_share)
+        audit_event("git.staged", share, request, repo_path, {"file_count": result["file_count"]})
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @app.get("/api/workspace/git/branches")
-def workspace_git_branches(request: Request, share: dict = Depends(share_auth)):
+def workspace_git_branches(request: Request, repo_path: str = "", share: dict = Depends(share_auth)):
     require_git_read_access(share)
+    git_share = resolve_git_share(share, repo_path, "read")
     try:
-        result = git_workflow_module.list_branches(share)
-        audit_event("git.branches", share, request)
+        result = git_workflow_module.list_branches(git_share)
+        audit_event("git.branches", share, request, repo_path)
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @app.get("/api/workspace/git/log")
-def workspace_git_log(request: Request, limit: int = 20, share: dict = Depends(share_auth)):
+def workspace_git_log(request: Request, limit: int = 20, repo_path: str = "", share: dict = Depends(share_auth)):
     require_git_read_access(share)
+    git_share = resolve_git_share(share, repo_path, "read")
     try:
-        result = git_workflow_module.recent_commits(share, limit)
-        audit_event("git.log", share, request, details={"limit": limit})
+        result = git_workflow_module.recent_commits(git_share, limit)
+        audit_event("git.log", share, request, repo_path, {"limit": limit})
         return result
     except git_workflow_module.GitWorkflowError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @app.get("/api/workspace/git/diff")
-def workspace_git_diff(path: str = "", request: Request = None, share: dict = Depends(share_auth)):
+def workspace_git_diff(path: str = "", repo_path: str = "", request: Request = None, share: dict = Depends(share_auth)):
+    git_share = resolve_git_share(share, repo_path, "read")
     if path:
-        require_project_permission(share, path, "read")
+        full_path = "/".join(part for part in (repo_path.replace("\\", "/").strip("/"), path.replace("\\", "/")) if part)
+        require_project_permission(share, full_path, "read")
+        try:
+            workspace_module.resolve_path(git_share, path, allow_root=False)
+        except workspace_module.WorkspaceError as exc:
+            workspace_error_response(exc)
     else:
         require_git_read_access(share)
-    root = Path(share["folder"]).resolve()
-    if not (root / ".git").exists():
-        raise HTTPException(status_code=404, detail="This share is not a Git working tree.")
-    git = shutil.which("git")
+    root = Path(git_share["folder"]).resolve()
+    git = git_workflow_module.git_binary()
     if not git:
         raise HTTPException(status_code=503, detail="Git is not installed on the server.")
     args = [git, "-C", str(root), "diff", "--no-ext-diff", "--no-color", "--"]
-    if path:
-        try:
-            workspace_module.resolve_path(share, path, allow_root=False)
-        except workspace_module.WorkspaceError as exc:
-            workspace_error_response(exc)
-        args.append(path.replace("\\\\", "/"))
-    else:
-        args.append(".")
+    args.append(path.replace("\\", "/") if path else ".")
     args.extend([
         ":(exclude,glob)**/.env*", ":(exclude,glob)**/*.pem",
         ":(exclude,glob)**/*.key", ":(exclude,glob)**/id_rsa",
@@ -2824,9 +2852,8 @@ def workspace_git_diff(path: str = "", request: Request = None, share: dict = De
         raise HTTPException(status_code=504, detail="Git diff timed out.")
     if result.returncode:
         raise HTTPException(status_code=500, detail=(result.stderr or "Git diff failed.")[:1000])
-    audit_event("git.diff", share, request, path)
+    audit_event("git.diff", share, request, repo_path + ("/" + path if path else ""))
     return {"diff": result.stdout[:100000], "truncated": len(result.stdout) > 100000}
-
 
 
 # ---------------------------------------------------------------------------
@@ -3358,13 +3385,26 @@ CLI_MAX_GLOBAL_JOBS = 4
 TERMINAL_SESSIONS = TerminalSessionManager()
 
 
-def resolve_cli_cwd(share: dict, requested: str) -> Path:
+def resolve_cli_scope(share: dict, requested: str) -> tuple[str, Path]:
     try:
-        candidate = workspace_module.resolve_path(share, requested or "")
+        scope_path = workspace_module._normalise_relative(requested or "")
+        scope_root = workspace_module.resolve_path(share, scope_path, allow_root=not bool(scope_path))
+    except workspace_module.WorkspaceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
+    if not scope_root.exists() or not scope_root.is_dir():
+        raise HTTPException(status_code=400, detail="scope_path does not exist or is not a directory.")
+    return scope_path, scope_root
+
+
+def resolve_cli_cwd(share: dict, requested: str, scope_path: str = "") -> Path:
+    _, scope_root = resolve_cli_scope(share, scope_path)
+    scoped_share = {**share, "folder": str(scope_root)}
+    try:
+        candidate = workspace_module.resolve_path(scoped_share, requested or "")
     except workspace_module.WorkspaceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc))
     if not candidate.exists() or not candidate.is_dir():
-        raise HTTPException(status_code=400, detail="cwd does not exist or is not a directory.")
+        raise HTTPException(status_code=400, detail="cwd does not exist or is not a directory inside the selected CLI scope.")
     return candidate
 
 
@@ -3420,6 +3460,7 @@ def _run_cli_job(job_id: str, shell: str, command: str, cwd: Path):
             share, command, cwd, CLI_MAX_RUNTIME_SECONDS,
             shell="bash" if shell == "bash" else "sh",
             sync_changes=bool(job.get("writeback_enabled", False)),
+            scope_path=job.get("scope_path", ""),
         )
         job.update(result)
     except Exception as exc:
@@ -3456,7 +3497,11 @@ async def cli_create_job(request: Request, share: dict = Depends(share_auth)):
     requested_cwd = data.get("cwd") or ""
     if not isinstance(requested_cwd, str) or len(requested_cwd) > 500:
         raise HTTPException(status_code=400, detail="cwd must be a relative path of at most 500 characters.")
-    cwd = resolve_cli_cwd(share, requested_cwd)
+    requested_scope = data.get("scope_path") or ""
+    if not isinstance(requested_scope, str) or len(requested_scope) > 500:
+        raise HTTPException(status_code=400, detail="scope_path must be a relative path of at most 500 characters.")
+    scope_path, scope_root = resolve_cli_scope(share, requested_scope)
+    cwd = resolve_cli_cwd(share, requested_cwd, scope_path)
 
     job_id = str(uuid.uuid4())
     with CLI_JOBS_LOCK:
@@ -3477,7 +3522,7 @@ async def cli_create_job(request: Request, share: dict = Depends(share_auth)):
             raise HTTPException(status_code=429, detail="The server has reached its global CLI job limit.")
         CLI_JOBS[job_id] = {
             "id": job_id, "share_id": share["id"], "command": command,
-            "shell": shell, "cwd": str(cwd), "status": "running",
+            "shell": shell, "cwd": str(cwd), "scope_path": scope_path, "status": "running",
             "stdout": "", "stderr": "", "exit_code": None,
             "writeback_enabled": workspace_writeback_allowed(share),
             "started_at": now_iso(), "finished_at": None,

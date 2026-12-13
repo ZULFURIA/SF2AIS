@@ -63,6 +63,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     root.style.setProperty('--card-glow-rgb',hexToRgb(settings.cardBorderEnd));
     root.style.setProperty('--card-frost-start-rgb',hexToRgb(settings.cardFrostStart));
     root.style.setProperty('--card-frost-end-rgb',hexToRgb(settings.cardFrostEnd));
+    // Promote the selected palette to the shared design tokens used across every page.
+    const accentRgb=hexToRgb(settings.windowBorderStart);
+    const accentGlowRgb=hexToRgb(settings.windowBorderEnd);
+    root.style.setProperty('--cyan',settings.windowBorderStart);
+    root.style.setProperty('--purple',settings.windowBorderEnd);
+    root.style.setProperty('--border-cyan',`rgba(${accentRgb},.38)`);
+    root.style.setProperty('--art-cyan',settings.windowBorderStart);
+    root.style.setProperty('--art-blue',settings.windowBorderEnd);
+    root.style.setProperty('--art-violet',settings.windowBorderStart);
+    root.style.setProperty('--art-border',`rgba(${hexToRgb(settings.cardBorderStart)},.30)`);
+    root.style.setProperty('--theme-accent-rgb',accentRgb);
+    root.style.setProperty('--theme-accent-glow-rgb',accentGlowRgb);
+    root.style.setProperty('--theme-card-border-rgb',hexToRgb(settings.cardBorderStart));
+    root.style.setProperty('--theme-card-glow-rgb',hexToRgb(settings.cardBorderEnd));
     for(const [key,id] of Object.entries(appearanceIds)){
       const el=$(id);if(!el)continue;
       el.value=settings[key];

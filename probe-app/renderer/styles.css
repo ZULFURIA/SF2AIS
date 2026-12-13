@@ -411,3 +411,295 @@ body::before {
 .project-path-dialog .native-list-row{align-items:center}
 .project-path-dialog .native-list-actions{display:flex;gap:8px}
 @media(max-width:620px){.project-path-input{align-items:stretch}.project-path-input button{width:100%}.project-picker-head{flex-direction:column}}
+
+
+/* Global appearance palette: settings apply to the entire application, not only Overview. */
+:root {
+  --theme-accent-rgb: 160,126,255;
+  --theme-accent-glow-rgb: 57,143,255;
+  --theme-card-border-rgb: 168,151,255;
+  --theme-card-glow-rgb: 57,143,255;
+}
+.nav-item.active {
+  border-color: rgba(var(--theme-accent-rgb),.42) !important;
+  box-shadow: inset 3px 0 rgb(var(--theme-accent-rgb)), 0 8px 22px rgba(0,0,0,.18) !important;
+}
+.nav-item.active .nav-icon,
+.nav-icon,
+.eyebrow.cyan,
+.cyan,
+.text-btn,
+.network-ring,
+.security-icon,
+.integration-tile > span,
+.permission-card b,
+.appearance-control output {
+  color: rgb(var(--theme-accent-rgb)) !important;
+}
+.icon-action,
+.status-tag:not(.success):not(.neutral) {
+  color: rgb(var(--theme-accent-rgb)) !important;
+  border-color: rgba(var(--theme-accent-rgb),.42) !important;
+  background-color: rgba(var(--theme-accent-rgb),.09) !important;
+}
+.btn.primary {
+  background: linear-gradient(105deg,rgba(var(--theme-accent-rgb),.92),rgba(var(--theme-accent-glow-rgb),.94)) !important;
+  border-color: rgba(var(--theme-accent-rgb),.65) !important;
+  box-shadow: 0 7px 22px rgba(var(--theme-accent-rgb),.18) !important;
+}
+.btn.primary:hover,
+.icon-action:hover,
+.integration-tile:hover,
+.btn.ghost:hover {
+  border-color: rgba(var(--theme-accent-rgb),.72) !important;
+  box-shadow: 0 0 16px rgba(var(--theme-accent-glow-rgb),.28) !important;
+}
+.status-tag:not(.success):not(.neutral) {
+  background: rgba(var(--theme-accent-rgb),.09) !important;
+}
+input:focus,
+select:focus,
+textarea:focus,
+.native-form input:focus,
+.native-form select:focus {
+  border-color: rgba(var(--theme-accent-rgb),.72) !important;
+  box-shadow: 0 0 0 3px rgba(var(--theme-accent-rgb),.10) !important;
+}
+input[type=checkbox],
+input[type=range],
+.progress input {
+  accent-color: rgb(var(--theme-accent-rgb)) !important;
+}
+.page .detail-panel,
+.page .permission-card,
+.page .metric,
+.page .monitor-session-row,
+.page .native-list-row,
+.page .native-check-grid label,
+.page .toggle-setting,
+.page .router-manual-guide,
+.page .project-path-editor {
+  border-color: rgba(var(--theme-card-border-rgb),.34);
+}
+.page .detail-panel,
+.page .permission-card,
+.page .monitor-session-row,
+.page .native-list-row,
+.page .native-check-grid label,
+.page .toggle-setting,
+.page .router-manual-guide {
+  background-image: linear-gradient(135deg,
+    rgba(var(--card-frost-start-rgb),.36),
+    rgba(var(--card-frost-end-rgb),.26)) !important;
+}
+.utility-card {
+  border-color: rgba(var(--theme-card-border-rgb),.62) !important;
+  background: linear-gradient(120deg,
+    rgba(var(--theme-accent-rgb),.18),
+    rgba(var(--theme-accent-glow-rgb),.15)) !important;
+  box-shadow: 0 0 9px rgba(var(--theme-accent-rgb),.16),
+    0 0 17px rgba(var(--theme-accent-glow-rgb),.12),
+    inset 0 1px 0 rgba(255,255,255,.16) !important;
+}
+.utility-icon:hover {
+  background: linear-gradient(130deg,
+    rgba(var(--theme-accent-rgb),.28),
+    rgba(var(--theme-accent-glow-rgb),.22)) !important;
+  border-color: rgba(var(--theme-card-border-rgb),.65) !important;
+  box-shadow: 0 0 12px rgba(var(--theme-accent-glow-rgb),.30) !important;
+}
+.sidebar {
+  scrollbar-color: rgba(var(--theme-accent-rgb),.72) rgba(10,14,32,.18) !important;
+}
+.sidebar::-webkit-scrollbar-thumb,
+.main-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg,
+    rgba(var(--theme-accent-rgb),.84),
+    rgba(var(--theme-accent-glow-rgb),.80)) !important;
+  box-shadow: 0 0 9px rgba(var(--theme-accent-glow-rgb),.32) !important;
+}
+.project-path-dialog {
+  border-color: rgba(var(--theme-card-border-rgb),.82) !important;
+  background: linear-gradient(135deg,
+    rgba(var(--card-frost-start-rgb),.98),
+    rgba(var(--card-frost-end-rgb),.98)) !important;
+  box-shadow: 0 0 0 1px rgba(var(--theme-accent-glow-rgb),.34),
+    0 0 34px rgba(var(--theme-accent-rgb),.34),
+    0 24px 80px rgba(0,0,0,.55) !important;
+}
+.page .status-tag,
+.page .monitor-event-dot,
+.page .metric-glyph:not(.pink):not(.green) {
+  border-color: rgba(var(--theme-accent-rgb),.38);
+}
+
+
+/* Appearance controls are application-wide: apply the saved palette to every page. */
+:root {
+  --theme-accent-rgb: 160,126,255;
+  --theme-accent-glow-rgb: 57,143,255;
+  --theme-card-border-rgb: 168,151,255;
+  --theme-card-glow-rgb: 57,143,255;
+}
+.nav-item.active {
+  border-color: rgba(var(--theme-accent-rgb),.48) !important;
+  box-shadow: inset 3px 0 rgb(var(--theme-accent-rgb)), 0 8px 22px rgba(0,0,0,.18) !important;
+}
+.nav-item.active .nav-icon,
+.nav-icon,
+.eyebrow.cyan,
+.cyan,
+.text-btn,
+.network-ring,
+.security-icon,
+.integration-tile > span,
+.permission-card b,
+.appearance-control output,
+.window-brand-mark {
+  color: rgb(var(--theme-accent-rgb)) !important;
+}
+.icon-action,
+.status-tag:not(.success):not(.neutral) {
+  color: rgb(var(--theme-accent-rgb)) !important;
+  border-color: rgba(var(--theme-accent-rgb),.48) !important;
+  background-color: rgba(var(--theme-accent-rgb),.09) !important;
+}
+.btn.primary,
+.page .btn.primary {
+  background: linear-gradient(105deg,rgba(var(--theme-accent-rgb),.94),rgba(var(--theme-accent-glow-rgb),.96)) !important;
+  border-color: rgba(var(--theme-accent-rgb),.72) !important;
+  box-shadow: 0 7px 22px rgba(var(--theme-accent-rgb),.20) !important;
+}
+.btn.primary:hover,
+.icon-action:hover,
+.integration-tile:hover,
+.btn.ghost:hover,
+.glass-btn:hover {
+  border-color: rgba(var(--theme-accent-rgb),.78) !important;
+  box-shadow: 0 0 16px rgba(var(--theme-accent-glow-rgb),.30) !important;
+}
+input:focus,
+select:focus,
+textarea:focus,
+.native-form input:focus,
+.native-form select:focus {
+  border-color: rgba(var(--theme-accent-rgb),.76) !important;
+  box-shadow: 0 0 0 3px rgba(var(--theme-accent-rgb),.12) !important;
+}
+input[type=checkbox],
+input[type=range],
+.progress input,
+.toggle-setting input {
+  accent-color: rgb(var(--theme-accent-rgb)) !important;
+}
+.page .glass,
+.page .artwork-panel,
+.page .summary-card,
+.page .metric,
+.page .overview-panel,
+.page .detail-panel,
+.page .permission-card,
+.page .page-intro,
+.page .native-list-row,
+.page .native-check-grid label,
+.page .toggle-setting,
+.page .router-manual-guide,
+.page .project-path-editor,
+.page .monitor-session-row,
+.page .project-path-dialog {
+  border-color: rgba(var(--theme-card-border-rgb),.42) !important;
+  background-image: linear-gradient(135deg,
+    rgba(var(--card-frost-start-rgb),calc(var(--card-opacity) * .46)),
+    rgba(var(--card-frost-end-rgb),calc(var(--card-opacity) * .34))) !important;
+}
+.page .glass,
+.page .artwork-panel,
+.page .summary-card,
+.page .metric,
+.page .overview-panel,
+.page .detail-panel,
+.page .permission-card,
+.page .page-intro,
+.page .native-list-row,
+.page .native-check-grid label,
+.page .toggle-setting,
+.page .router-manual-guide,
+.page .project-path-editor,
+.page .monitor-session-row {
+  box-shadow: 0 14px 38px rgba(0,0,0,.14),
+    inset 0 1px 0 rgba(255,255,255,.14),
+    0 0 14px rgba(var(--theme-card-glow-rgb),.08) !important;
+}
+.page .detail-panel,
+.page .permission-card,
+.page .monitor-session-row,
+.page .native-list-row,
+.page .native-check-grid label,
+.page .toggle-setting,
+.page .router-manual-guide,
+.page .project-path-editor {
+  background-color: rgba(var(--card-frost-start-rgb),calc(var(--card-opacity) * .30)) !important;
+}
+.page .status-tag:not(.success):not(.neutral),
+.page .permission-state:not(.disabled-state) {
+  border-color: rgba(var(--theme-accent-rgb),.44) !important;
+}
+.page .network-map-art {
+  background: radial-gradient(ellipse,rgba(var(--theme-accent-glow-rgb),.28),transparent 70%) !important;
+}
+.page .network-map-art i,
+.page .network-map-art:before {
+  background-color: rgba(var(--theme-accent-glow-rgb),.76) !important;
+}
+.page .share-preview {
+  background: linear-gradient(145deg,
+    rgba(var(--theme-accent-glow-rgb),.55),
+    rgba(var(--theme-accent-rgb),.32)) !important;
+  border-color: rgba(var(--theme-card-border-rgb),.52) !important;
+}
+.page .glass-btn {
+  background: linear-gradient(120deg,
+    rgba(var(--theme-accent-rgb),.22),
+    rgba(var(--theme-accent-glow-rgb),.14)) !important;
+  border-color: rgba(var(--theme-card-border-rgb),.40) !important;
+}
+.page .metric-glyph:not(.pink):not(.green),
+.page .summary-copy em,
+.page .permission-row-icon {
+  color: rgb(var(--theme-accent-rgb)) !important;
+}
+.page .metric-glyph:not(.pink):not(.green),
+.page .permission-row-icon {
+  background-color: rgba(var(--theme-accent-rgb),.10);
+}
+.page .section-heading .eyebrow b,
+.page .page-intro .eyebrow b,
+.page .dashboard-heading .eyebrow b {
+  color: rgb(var(--theme-accent-glow-rgb)) !important;
+}
+.utility-card {
+  border-color: rgba(var(--theme-card-border-rgb),.62) !important;
+  background: linear-gradient(120deg,
+    rgba(var(--theme-accent-rgb),.18),
+    rgba(var(--theme-accent-glow-rgb),.15)) !important;
+  box-shadow: 0 0 9px rgba(var(--theme-accent-rgb),.16),
+    0 0 17px rgba(var(--theme-accent-glow-rgb),.12),
+    inset 0 1px 0 rgba(255,255,255,.16) !important;
+}
+.utility-icon:hover {
+  background: linear-gradient(130deg,
+    rgba(var(--theme-accent-rgb),.28),
+    rgba(var(--theme-accent-glow-rgb),.22)) !important;
+  border-color: rgba(var(--theme-card-border-rgb),.65) !important;
+  box-shadow: 0 0 12px rgba(var(--theme-accent-glow-rgb),.30) !important;
+}
+.sidebar {
+  scrollbar-color: rgba(var(--theme-accent-rgb),.72) rgba(10,14,32,.18) !important;
+}
+.sidebar::-webkit-scrollbar-thumb,
+.main-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg,
+    rgba(var(--theme-accent-rgb),.84),
+    rgba(var(--theme-accent-glow-rgb),.80)) !important;
+  box-shadow: 0 0 9px rgba(var(--theme-accent-glow-rgb),.32) !important;
+}

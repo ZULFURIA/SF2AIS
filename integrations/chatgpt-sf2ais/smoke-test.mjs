@@ -42,8 +42,15 @@ async function startMockApi() {
       }));
       return;
     }
-    if (url.pathname === "/api/capabilities/system" && request.method === "GET") {
-      response.end(JSON.stringify({ computer_use_provider: { available: true, running: false } }));
+    if (url.pathname === "/api/computer-use/status" && request.method === "GET") {
+      response.end(JSON.stringify({
+        provider: { available: true, running: false },
+        enabled: false,
+        observe_allowed: false,
+        control_allowed: false,
+        session_start_requires_confirmation: true,
+        exposed_tools: []
+      }));
       return;
     }
     if (url.pathname === "/api/workspace/tree" && request.method === "GET") {
@@ -199,7 +206,8 @@ test("SF2AiS MCP bridge enforces scope, confirmation and no-delete surface", asy
   assert(!names.has("sf2ais_computer_use_action"), "computer-use control must not be exposed");
 
   const status = await mcp.request(31, "tools/call", { name: "sf2ais_computer_use_status", arguments: {} });
-  assert.equal(JSON.parse(status.result.content[0].text).computer_use_provider.running, false);
+  assert.equal(status.result.isError, undefined);
+  assert.equal(JSON.parse(status.result.content[0].text).provider.running, false);
 
   const tree = await mcp.request(3, "tools/call", { name: "sf2ais_list_directory", arguments: { path: "Docs", depth: 2 } });
   assert.equal(tree.result.isError, undefined);

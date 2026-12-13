@@ -69,15 +69,31 @@ def test_workspace_assets_are_served_from_the_desktop_renderer(monkeypatch):
 
 def test_desktop_installer_route_serves_exact_windows_architecture(monkeypatch, tmp_path):
     client = _admin_client(monkeypatch)
-    artifact = tmp_path / "SF2AiS-Desktop-Setup-1.1.3-x64.exe"
+    package = main.json.loads((main.Path(main.__file__).parent / "probe-app" / "package.json").read_text(encoding="utf-8-sig"))
+    version = package["version"]
+    artifact_name = f"SF2AiS-Desktop-Setup-{version}-x64.exe"
+    artifact = tmp_path / artifact_name
     artifact.write_bytes(b"MZ" + (b"test-installer" * 100000))
     monkeypatch.setattr(main, "PROBE_DIST_DIR", tmp_path)
 
     response = client.get("/probe/desktop-app/windows?arch=x64")
 
     assert response.status_code == 200
-    assert "SF2AiS-Desktop-Setup-1.1.3-x64.exe" in response.headers["content-disposition"]
+    assert artifact_name in response.headers["content-disposition"]
     assert len(response.content) > 1024 * 1024
+
+
+def test_desktop_appearance_palette_is_shared_across_pages(monkeypatch):
+    client = _admin_client(monkeypatch)
+    styles = client.get("/workspace/styles.css")
+    script = client.get("/workspace/app.js")
+
+    assert styles.status_code == 200
+    assert ".page .glass" in styles.text
+    assert "--theme-accent-rgb" in styles.text
+    assert "card-frost-start-rgb" in styles.text
+    assert script.status_code == 200
+    assert "root.style.setProperty('--theme-accent-rgb'" in script.text
 
 
 def test_workspace_requires_admin_authentication():

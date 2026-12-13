@@ -15,6 +15,28 @@ MAX_PATHS = 100
 MAX_COMMIT_MESSAGE = 200
 
 
+def git_binary() -> str | None:
+    """Resolve the real Git executable; reject extensionless Windows impostors."""
+    configured = os.getenv("SF2AIS_GIT_BINARY")
+    if configured and Path(configured).is_file():
+        return str(Path(configured).resolve())
+    if os.name == "nt":
+        roots = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+        ]
+        for base in roots:
+            candidate = base / "Git" / "cmd" / "git.exe"
+            if candidate.is_file():
+                return str(candidate.resolve())
+    located = shutil.which("git")
+    if located:
+        candidate = Path(located)
+        if candidate.is_file() and (os.name != "nt" or candidate.suffix.lower() == ".exe"):
+            return str(candidate.resolve())
+    return None
+
+
 class GitWorkflowError(Exception):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
@@ -25,7 +47,7 @@ def _repo(share: dict[str, Any]) -> tuple[Path, str]:
     root = Path(share["folder"]).expanduser().resolve(strict=True)
     if not root.is_dir() or not (root / ".git").exists():
         raise GitWorkflowError("This share is not a Git working tree.", 404)
-    git = shutil.which("git")
+    git = git_binary()
     if not git:
         raise GitWorkflowError("Git is not installed on the server.", 503)
     return root, git

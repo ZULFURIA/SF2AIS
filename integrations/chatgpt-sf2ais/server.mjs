@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BASE_URL = process.env.SF2AIS_BASE_URL || "http://127.0.0.1:8000";
 const TEST_MODE = process.env.SF2AIS_MCP_TEST_MODE === "1";
@@ -80,6 +80,11 @@ function requiredString(value, label, maxLength = 500) {
     throw new Error(label + " must be a non-empty string of at most " + maxLength + " characters.");
   }
   return value;
+}
+
+function gitRepoQuery(args) {
+  const repoPath = args.repo_path ? relativePath(args.repo_path, false) : "";
+  return repoPath ? "?" + new URLSearchParams({ repo_path: repoPath }) : "";
 }
 
 async function apiRequest(route, options = {}) {
@@ -254,15 +259,18 @@ const toolDefinitions = [
   },
   {
     name: "sf2ais_git_status",
-    description: "Read Git branch and working-tree status for this share. Protected paths are excluded by SF2AiS.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+    description: "Read Git branch and working-tree status for this share or a validated nested repository_path. Protected paths are excluded by SF2AiS.",
+    inputSchema: { type: "object", properties: { repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." } }, additionalProperties: false }
   },
   {
     name: "sf2ais_git_diff",
     description: "Read the current unstaged Git diff. Optionally scope to a relative file path.",
     inputSchema: {
       type: "object",
-      properties: { path: { type: "string" } },
+      properties: {
+        path: { type: "string" },
+        repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." }
+      },
       additionalProperties: false
     }
   },
@@ -271,19 +279,22 @@ const toolDefinitions = [
     description: "Read recent Git commits for this share.",
     inputSchema: {
       type: "object",
-      properties: { limit: { type: "integer", minimum: 1, maximum: 50, default: 20 } },
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 20 },
+        repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." }
+      },
       additionalProperties: false
     }
   },
   {
     name: "sf2ais_git_branches",
     description: "Read local and remote branch metadata without changing checkout state.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+    inputSchema: { type: "object", properties: { repo_path: { type: "string", maxLength: 500 } }, additionalProperties: false }
   },
   {
     name: "sf2ais_git_staged",
     description: "Read staged paths and their patch before committing.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+    inputSchema: { type: "object", properties: { repo_path: { type: "string", maxLength: 500 } }, additionalProperties: false }
   },
   {
     name: "sf2ais_git_stage",
@@ -291,6 +302,7 @@ const toolDefinitions = [
     inputSchema: {
       type: "object",
       properties: {
+        repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." },
         paths: { type: "array", minItems: 1, maxItems: 100, items: { type: "string" } },
         confirm: { type: "string", enum: ["STAGE"] }
       },
@@ -304,6 +316,7 @@ const toolDefinitions = [
     inputSchema: {
       type: "object",
       properties: {
+        repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." },
         message: { type: "string", minLength: 1, maxLength: 200 },
         confirm: { type: "string", enum: ["COMMIT"] }
       },
@@ -317,6 +330,7 @@ const toolDefinitions = [
     inputSchema: {
       type: "object",
       properties: {
+        repo_path: { type: "string", maxLength: 500, description: "Optional repository directory relative to the share root." },
         remote: { type: "string", default: "origin" },
         branch: { type: "string" },
         confirm: { type: "string", enum: ["PUSH"] }
@@ -333,6 +347,7 @@ const toolDefinitions = [
       properties: {
         command: { type: "string", minLength: 1, maxLength: 20000 },
         cwd: { type: "string", maxLength: 500, default: "" },
+        scope_path: { type: "string", maxLength: 500, default: "", description: "Optional share-relative directory to snapshot. The container can access only this directory and its descendants." },
         shell: { type: "string", enum: ["auto", "bash", "sh"], default: "auto" },
         confirm: { type: "string", enum: ["RUN"] }
       },
@@ -362,8 +377,66 @@ const toolDefinitions = [
   },
   {
     name: "sf2ais_computer_use_status",
-    description: "Read public system and computer-use provider capability status only. This tool does not start screen capture or control the mouse/keyboard.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+    description: "Read this authenticated client's computer-use permissions and local provider status. Does not start capture or control input.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "sf2ais_computer_use_start_session",
+    description: "Start an owner-scoped desktop session. Observation is the default. Mouse/keyboard control requires allow_control=true and the separate control_confirm='ENABLE_CONTROL' acknowledgement.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        allow_control: { type: "boolean", default: false },
+        confirm: { type: "string", enum: ["START"] },
+        control_confirm: { type: "string", enum: ["ENABLE_CONTROL"] }
+      },
+      required: ["confirm"],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false }
+  },
+  {
+    name: "sf2ais_computer_use_observe",
+    description: "Observe the approved desktop session: list apps/windows, inspect a window, capture a screenshot, or read screen size. Screenshots are returned as image content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session_id: { type: "string", minLength: 40, maxLength: 64 },
+        tool: { type: "string", enum: ["list_apps", "list_windows", "get_window_state", "get_desktop_state", "get_screen_size", "verify_state"], default: "get_desktop_state" },
+        arguments: { type: "object", default: {} }
+      },
+      required: ["session_id"],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: "sf2ais_computer_use_action",
+    description: "Perform one mouse/keyboard action in an approved desktop-control session. Every action requires confirm='ACTION'; the server also checks the client's control grant and session consent.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session_id: { type: "string", minLength: 40, maxLength: 64 },
+        tool: { type: "string", enum: ["click", "double_click", "right_click", "type_text", "press_key", "hotkey", "scroll", "drag", "move_cursor"] },
+        arguments: { type: "object" },
+        confirm: { type: "string", enum: ["ACTION"] }
+      },
+      required: ["session_id", "tool", "arguments", "confirm"],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false }
+  },
+  {
+    name: "sf2ais_computer_use_end_session",
+    description: "End this client's approved desktop session and release screen/input control.",
+    inputSchema: {
+      type: "object",
+      properties: { session_id: { type: "string", minLength: 40, maxLength: 64 } },
+      required: ["session_id"],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
   }
 ];
 let activeToolDefinitions = toolDefinitions;
@@ -379,6 +452,8 @@ function filterToolsForPermissions(status) {
     "sf2ais_write_file", "sf2ais_create_directory", "sf2ais_move_path", "sf2ais_upload_file"
   ]);
   const cliTools = new Set(["sf2ais_cli_run", "sf2ais_cli_job_status", "sf2ais_cli_list_jobs"]);
+  const observeTools = new Set(["sf2ais_computer_use_start_session", "sf2ais_computer_use_observe", "sf2ais_computer_use_end_session"]);
+  const actionTools = new Set(["sf2ais_computer_use_action"]);
   return toolDefinitions.filter((tool) => {
     if (readTools.has(tool.name) && !status.read_enabled) return false;
     if (writeTools.has(tool.name) && !status.write_enabled) return false;
@@ -386,6 +461,8 @@ function filterToolsForPermissions(status) {
     if (tool.name === "sf2ais_git_stage" && (!status.write_enabled || !git.git_stage)) return false;
     if (tool.name === "sf2ais_git_commit" && !git.git_commit) return false;
     if (tool.name === "sf2ais_git_push" && !git.git_push) return false;
+    if (observeTools.has(tool.name) && !(status.computer_use_enabled && status.computer_use_observe_enabled && status.cua_provider_available)) return false;
+    if (actionTools.has(tool.name) && !(status.computer_use_enabled && status.computer_use_control_enabled && status.cua_provider_available)) return false;
     return true;
   });
 }
@@ -522,45 +599,53 @@ async function callTool(name, args) {
       return apiRequest("/api/workspace/upload", { method: "POST", body: form });
     }
     case "sf2ais_git_status":
-      return apiRequest("/api/workspace/git/status");
+      return apiRequest("/api/workspace/git/status" + gitRepoQuery(args));
     case "sf2ais_git_diff": {
-      const pathValue = args.path ? relativePath(args.path, false) : "";
-      const query = pathValue ? "?" + new URLSearchParams({ path: pathValue }) : "";
+      const params = new URLSearchParams();
+      if (args.path) params.set("path", relativePath(args.path, false));
+      if (args.repo_path) params.set("repo_path", relativePath(args.repo_path, false));
+      const query = params.size ? "?" + params.toString() : "";
       return apiRequest("/api/workspace/git/diff" + query);
     }
     case "sf2ais_git_log": {
       const limit = Number(args.limit ?? 20);
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("limit must be an integer from 1 to 50.");
-      return apiRequest("/api/workspace/git/log?limit=" + limit);
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (args.repo_path) query.set("repo_path", relativePath(args.repo_path, false));
+      return apiRequest("/api/workspace/git/log?" + query.toString());
     }
     case "sf2ais_git_branches":
-      return apiRequest("/api/workspace/git/branches");
+      return apiRequest("/api/workspace/git/branches" + gitRepoQuery(args));
     case "sf2ais_git_staged":
-      return apiRequest("/api/workspace/git/staged");
+      return apiRequest("/api/workspace/git/staged" + gitRepoQuery(args));
     case "sf2ais_git_stage": {
       if (args.confirm !== "STAGE") throw new Error("Explicit confirmation required: confirm='STAGE'.");
       if (!Array.isArray(args.paths) || args.paths.length < 1 || args.paths.length > 100) throw new Error("Provide between 1 and 100 file paths.");
       const paths = args.paths.map((item) => relativePath(requiredString(item, "path"), false));
-      return apiRequest("/api/workspace/git/stage", { method: "POST", body: { paths, confirm: "STAGE" } });
+      const repo_path = args.repo_path ? relativePath(args.repo_path, false) : "";
+      return apiRequest("/api/workspace/git/stage", { method: "POST", body: { repo_path, paths, confirm: "STAGE" } });
     }
     case "sf2ais_git_commit": {
       if (args.confirm !== "COMMIT") throw new Error("Explicit confirmation required: confirm='COMMIT'.");
       const message = requiredString(args.message, "message", 200);
-      return apiRequest("/api/workspace/git/commit", { method: "POST", body: { message, confirm: "COMMIT" } });
+      const repo_path = args.repo_path ? relativePath(args.repo_path, false) : "";
+      return apiRequest("/api/workspace/git/commit", { method: "POST", body: { repo_path, message, confirm: "COMMIT" } });
     }
     case "sf2ais_git_push": {
       if (args.confirm !== "PUSH") throw new Error("Explicit confirmation required: confirm='PUSH'.");
       const remote = String(args.remote || "origin");
       const branch = requiredString(args.branch, "branch", 128);
-      return apiRequest("/api/workspace/git/push", { method: "POST", body: { remote, branch, confirm: "PUSH" } });
+      const repo_path = args.repo_path ? relativePath(args.repo_path, false) : "";
+      return apiRequest("/api/workspace/git/push", { method: "POST", body: { repo_path, remote, branch, confirm: "PUSH" } });
     }
     case "sf2ais_cli_run": {
       if (args.confirm !== "RUN") throw new Error("Explicit confirmation required: confirm='RUN'.");
       const command = requiredString(args.command, "command", 20_000);
       const cwd = args.cwd ? relativePath(args.cwd, true) : "";
+      const scopePath = args.scope_path ? relativePath(args.scope_path, false) : "";
       const shell = args.shell || "auto";
       if (!["auto", "bash", "sh"].includes(shell)) throw new Error("Only the isolated sh/bash runner is supported.");
-      return apiRequest("/cli/jobs", { method: "POST", body: { command, cwd, shell } });
+      return apiRequest("/cli/jobs", { method: "POST", body: { command, cwd, scope_path: scopePath, shell } });
     }
     case "sf2ais_cli_job_status": {
       const jobId = requiredString(args.job_id, "job_id", 80);
@@ -572,7 +657,37 @@ async function callTool(name, args) {
     case "sf2ais_ide_status":
       return apiRequest("/api/ide/status");
     case "sf2ais_computer_use_status":
-      return apiRequest("/api/capabilities/system");
+      return apiRequest("/api/computer-use/status");
+    case "sf2ais_computer_use_start_session": {
+      if (args.confirm !== "START") throw new Error("Explicit session confirmation required: confirm='START'.");
+      const allowControl = Boolean(args.allow_control);
+      if (allowControl && args.control_confirm !== "ENABLE_CONTROL") throw new Error("Desktop control requires the separate control_confirm='ENABLE_CONTROL' acknowledgement.");
+      return apiRequest("/api/computer-use/sessions", { method: "POST", body: { confirm: "START", allow_control: allowControl } });
+    }
+    case "sf2ais_computer_use_observe": {
+      const sessionId = requiredString(args.session_id, "session_id", 64);
+      if (!/^sf2ais-[0-9a-f]{32}$/i.test(sessionId)) throw new Error("session_id format is invalid.");
+      const allowed = new Set(["list_apps", "list_windows", "get_window_state", "get_desktop_state", "get_screen_size", "verify_state"]);
+      const tool = args.tool || "get_desktop_state";
+      if (!allowed.has(tool)) throw new Error("Only approved observation tools are available.");
+      const toolArgs = args.arguments && typeof args.arguments === "object" && !Array.isArray(args.arguments) ? { ...args.arguments } : {};
+      if ((tool === "get_desktop_state" || tool === "get_window_state") && !toolArgs.max_image_dimension) toolArgs.max_image_dimension = 1280;
+      return apiRequest("/api/computer-use/sessions/" + encodeURIComponent(sessionId) + "/observe", { method: "POST", body: { tool, arguments: toolArgs } });
+    }
+    case "sf2ais_computer_use_action": {
+      if (args.confirm !== "ACTION") throw new Error("Explicit confirmation required: confirm='ACTION'.");
+      const sessionId = requiredString(args.session_id, "session_id", 64);
+      if (!/^sf2ais-[0-9a-f]{32}$/i.test(sessionId)) throw new Error("session_id format is invalid.");
+      const allowed = new Set(["click", "double_click", "right_click", "type_text", "press_key", "hotkey", "scroll", "drag", "move_cursor"]);
+      if (!allowed.has(args.tool)) throw new Error("This desktop action is not exposed by SF2AiS.");
+      if (!args.arguments || typeof args.arguments !== "object" || Array.isArray(args.arguments)) throw new Error("arguments must be an object.");
+      return apiRequest("/api/computer-use/sessions/" + encodeURIComponent(sessionId) + "/action", { method: "POST", body: { tool: args.tool, arguments: args.arguments } });
+    }
+    case "sf2ais_computer_use_end_session": {
+      const sessionId = requiredString(args.session_id, "session_id", 64);
+      if (!/^sf2ais-[0-9a-f]{32}$/i.test(sessionId)) throw new Error("session_id format is invalid.");
+      return apiRequest("/api/computer-use/sessions/" + encodeURIComponent(sessionId), { method: "DELETE" });
+    }
     default:
       throw new Error("Unknown SF2AiS tool: " + name);
   }
@@ -612,6 +727,14 @@ async function handleMessage(message) {
         throw new Error("This tool is not enabled by the authenticated SF2AiS identity.");
       }
       const value = await callTool(name, args);
+      if (name === "sf2ais_computer_use_observe" && value && Array.isArray(value.content)) {
+        const content = value.content.filter((item) => item && typeof item === "object").map((item) => {
+          if (item.type === "image" && typeof item.data === "string") return { type: "image", data: item.data, mimeType: item.mimeType || "image/png" };
+          if (item.type === "text") return { type: "text", text: String(item.text || "") };
+          return { type: "text", text: JSON.stringify(item).slice(0, 1200) };
+        });
+        return jsonRpcResult(id, { content });
+      }
       return jsonRpcResult(id, textResponse(value));
     } catch (error) {
       return jsonRpcResult(id, errorResponse(error));
@@ -622,7 +745,16 @@ async function handleMessage(message) {
 
 async function main() {
   const status = await apiRequest("/api/workspace/status");
-  activeToolDefinitions = filterToolsForPermissions(status);
+  let cuaStatus = null;
+  try { cuaStatus = await apiRequest("/api/computer-use/status"); } catch {}
+  const effectiveStatus = {
+    ...status,
+    cua_provider_available: Boolean(cuaStatus && cuaStatus.provider && cuaStatus.provider.available),
+    computer_use_enabled: Boolean(status.computer_use_enabled && cuaStatus && cuaStatus.enabled),
+    computer_use_observe_enabled: Boolean(status.computer_use_observe_enabled && cuaStatus && cuaStatus.observe_allowed),
+    computer_use_control_enabled: Boolean(status.computer_use_control_enabled && cuaStatus && cuaStatus.control_allowed)
+  };
+  activeToolDefinitions = filterToolsForPermissions(effectiveStatus);
   process.stderr.write("[SF2AiS Local Tools] Connected to " + BASE.origin + "; authenticated project share ready. Enabled tools: " + activeToolDefinitions.length + ".\n");
   const input = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of input) {
