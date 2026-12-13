@@ -69,3 +69,8 @@ coverage/
 
 # Host-specific reverse-proxy configuration (keep local)
 Caddyfile
+
+probe-app/dist-acceptance/
+probe-app/dist-release/
+probe-app/dist-release-*/
+QA_FIX_TODO.md

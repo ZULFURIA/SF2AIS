@@ -40,6 +40,14 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
 
 
+def _is_windows_reserved_component(name: str) -> bool:
+    """Skip Win32 device names that cannot be copied or mounted as normal files."""
+    stem = name.rstrip(" .").split(".", 1)[0].casefold()
+    return stem in {"con", "prn", "aux", "nul"} or (
+        len(stem) == 4 and stem[:3] in {"com", "lpt"} and stem[3] in "123456789"
+    )
+
+
 def _safe_walk(root: Path):
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         current_path = Path(current)
@@ -51,7 +59,7 @@ def _safe_walk(root: Path):
         for name in dirs:
             candidate = current_path / name
             rel = (Path(rel_dir) / name).as_posix() if rel_dir != "." else name
-            if not _is_link(candidate) and not workspace_module.is_protected_path(rel):
+            if not _is_link(candidate) and not _is_windows_reserved_component(name) and not workspace_module.is_protected_path(rel):
                 kept.append(name)
         dirs[:] = kept
         yield current_path, dirs, files
@@ -68,7 +76,7 @@ def _create_stage(root: Path, stage: Path) -> set[str]:
         for name in files:
             source = current / name
             relative = (rel_dir / name).as_posix() if str(rel_dir) != "." else name
-            if _is_link(source) or workspace_module.is_protected_path(relative):
+            if _is_link(source) or _is_windows_reserved_component(name) or workspace_module.is_protected_path(relative):
                 continue
             try:
                 size = source.stat().st_size
@@ -92,6 +100,8 @@ def _safe_target(root: Path, relative: str) -> Path | None:
     target = root / Path(relative)
     current = root
     for part in Path(relative).parts:
+        if _is_windows_reserved_component(part):
+            return None
         current = current / part
         if _is_link(current):
             return None
@@ -113,7 +123,7 @@ def _sync_stage(root: Path, stage: Path, initial: set[str]) -> None:
         for name in files:
             source = current / name
             relative = (rel_dir / name).as_posix() if str(rel_dir) != "." else name
-            if _is_link(source) or workspace_module.is_protected_path(relative):
+            if _is_link(source) or _is_windows_reserved_component(name) or workspace_module.is_protected_path(relative):
                 continue
             staged_files.add(relative)
             target = _safe_target(root, relative)
@@ -237,20 +247,39 @@ def build_docker_argv(share: dict[str, Any], command: str, cwd: Path, image: str
 MAX_CAPTURE_BYTES = 200_000
 
 
+def resolve_scope_root(share: dict[str, Any], scope_path: str = "") -> Path:
+    root = Path(share["folder"]).expanduser().resolve(strict=True)
+    if not scope_path:
+        return root
+    scope = workspace_module.resolve_path(share, scope_path, allow_root=False)
+    if not scope.exists() or not scope.is_dir():
+        raise RuntimeError("CLI scope_path must identify an existing directory.")
+    return scope
+
+
+def _stage_parent() -> Path:
+    configured = os.getenv("SF2AIS_STAGE_DIR")
+    parent = Path(configured).expanduser() if configured else Path(__file__).resolve().parent / "data" / "cli-staging"
+    parent.mkdir(parents=True, exist_ok=True)
+    return parent.resolve(strict=True)
+
+
 def run_sandboxed(share: dict[str, Any], command: str, cwd: Path, timeout: int = 600,
-                  shell: str = "sh", sync_changes: bool = True) -> dict[str, Any]:
-    root = Path(share["folder"]).resolve(strict=True)
+                  shell: str = "sh", sync_changes: bool = True, scope_path: str = "") -> dict[str, Any]:
+    share_root = Path(share["folder"]).resolve(strict=True)
+    scope_root = resolve_scope_root(share, scope_path)
+    scope_root.relative_to(share_root)
     cwd = Path(cwd).resolve(strict=True)
-    relative_cwd = cwd.relative_to(root)
+    relative_cwd = cwd.relative_to(scope_root)
     container_name = "sf2ais-job-" + uuid.uuid4().hex[:16]
     executable = docker_binary()
     if not executable:
         return {"stdout": "", "stderr": "Docker is unavailable. Host-shell execution is disabled.", "exit_code": None, "status": "failed"}
 
     try:
-        with tempfile.TemporaryDirectory(prefix=".sf2ais-stage-", dir=str(root.parent)) as stage_name:
+        with tempfile.TemporaryDirectory(prefix=".sf2ais-stage-", dir=str(_stage_parent())) as stage_name:
             stage = Path(stage_name)
-            initial = _create_stage(root, stage)
+            initial = _create_stage(scope_root, stage)
             staged_cwd = stage / relative_cwd
             if not staged_cwd.exists():
                 raise RuntimeError("Requested working directory is not present in the safe workspace snapshot.")
@@ -310,7 +339,7 @@ def run_sandboxed(share: dict[str, Any], command: str, cwd: Path, timeout: int =
             outcome = {"stdout": stdout, "stderr": stderr, "exit_code": exit_code, "status": status}
             sync_applied = bool(sync_changes and status == "completed" and exit_code == 0)
             if sync_applied:
-                _sync_stage(root, stage, initial)
+                _sync_stage(scope_root, stage, initial)
             outcome["workspace_sync_enabled"] = bool(sync_changes)
             outcome["workspace_sync"] = "applied" if sync_applied else "discarded"
             return outcome

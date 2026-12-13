@@ -31,7 +31,7 @@ function loadConfig() {
       intervalMinutes: 5,
       startWithWindows: false,
       minimizeToTray: true,
-      serverUrl: '',
+      serverUrl: 'http://127.0.0.1:8000',
       adminUsername: '',
       lastPublicIp: null,
       lastCheckAt: null,

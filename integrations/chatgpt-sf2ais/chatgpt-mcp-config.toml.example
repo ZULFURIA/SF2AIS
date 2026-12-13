@@ -1,0 +1,30 @@
+﻿[mcp_servers.sf2ais]
+command = "node"
+args = ["C:\\SF2AIS\\integrations\\chatgpt-sf2ais\\server.mjs"]
+cwd = "C:\\SF2AIS\\integrations\\chatgpt-sf2ais"
+enabled = false
+default_tools_approval_mode = "writes"
+startup_timeout_sec = 15
+tool_timeout_sec = 120
+
+[mcp_servers.sf2ais.env]
+SF2AIS_BASE_URL = "http://127.0.0.1:8000"
+SF2AIS_PROFILE_ID = "workspace-chatgpt"
+
+[mcp_servers.sf2ais.tools.sf2ais_cli_run]
+approval_mode = "approve"
+
+[mcp_servers.sf2ais.tools.sf2ais_computer_use_start_session]
+approval_mode = "approve"
+
+[mcp_servers.sf2ais.tools.sf2ais_computer_use_action]
+approval_mode = "approve"
+
+[mcp_servers.sf2ais.tools.sf2ais_git_stage]
+approval_mode = "approve"
+
+[mcp_servers.sf2ais.tools.sf2ais_git_commit]
+approval_mode = "approve"
+
+[mcp_servers.sf2ais.tools.sf2ais_git_push]
+approval_mode = "approve"

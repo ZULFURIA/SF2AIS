@@ -145,3 +145,21 @@ def test_cli_writeback_requires_both_share_and_client_write_grants():
         "_client_permissions": {"write": True, "cli": True},
     }) is True
     assert workspace_writeback_allowed({"workspace_write_enabled": True}) is True
+
+def test_create_session_requests_desktop_capture_scope(tmp_path: Path):
+    bridge = CuaDriverBridge(tmp_path, binary_path=str(tmp_path / "missing.exe"))
+    captured = {}
+    bridge.start = lambda: {}
+
+    def record_tool(name, arguments):
+        captured["name"] = name
+        captured["arguments"] = arguments
+        return {}
+
+    bridge._call_tool = record_tool
+    session_id = bridge.create_session("share:client", allow_control=True)
+
+    assert captured["name"] == "start_session"
+    assert captured["arguments"]["session"] == session_id
+    assert captured["arguments"]["capture_scope"] == "desktop"
+    assert bridge._sessions[session_id] == {"owner": "share:client", "control_allowed": True}

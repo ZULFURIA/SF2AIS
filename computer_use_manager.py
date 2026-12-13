@@ -286,7 +286,7 @@ deny:
             session_id = "sf2ais-" + uuid.uuid4().hex
             self._call_tool("start_session", {
                 "session": session_id,
-                "capture_scope": None,
+                "capture_scope": "desktop",
                 "cursor_theme": None,
             })
             self._sessions[session_id] = {

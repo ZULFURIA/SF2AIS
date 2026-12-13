@@ -1,6 +1,6 @@
 {
   "name": "sf2ais-desktop",
-  "version": "1.1.3",
+  "version": "1.1.6",
   "description": "SF2AiS Secure AI Workspace desktop control client",
   "main": "main.js",
   "author": "Wayne Thomas Dougall (ZULFURIA)",
@@ -66,7 +66,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "SF2AiS Secure AI Workspace",
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh"
     },
     "portable": {
       "artifactName": "SF2AiS-Desktop-Portable-${version}-${arch}.${ext}"
@@ -118,6 +120,45 @@
         "to": "scripts",
         "filter": [
           "Startup-win.ps1"
+        ]
+      },
+      {
+        "from": "..",
+        "to": "backend",
+        "filter": [
+          "main.py",
+          "computer_use_manager.py",
+          "ddns.py",
+          "git_workflow.py",
+          "mdns_service.py",
+          "micro_firewall.py",
+          "network_connectivity.py",
+          "probe.py",
+          "project_access.py",
+          "relay_manager.py",
+          "sandbox_runner.py",
+          "terminal_sessions.py",
+          "workspace.py",
+          "workspace_api.py",
+          "requirements.txt",
+          "requirements-cua.txt",
+          ".env.example",
+          "static/**/*",
+          "probe-app/renderer/**/*",
+          "sandbox/**/*",
+          "resources/**/*",
+          "integrations/chatgpt-sf2ais/**/*",
+          "integrations/remote-mcp/**/*",
+          "vscode-extension/**/*",
+          "Scripts/Install-Backend.ps1",
+          "Scripts/Start-Backend.ps1",
+          "Scripts/Uninstall-Backend.ps1",
+          "Scripts/build-sandbox.ps1",
+          "Docs/**/*",
+          "LICENSE.md",
+          "Caddyfile.example",
+          "!**/*.bak",
+          "Scripts/Start-Caddy.ps1"
         ]
       }
     ]

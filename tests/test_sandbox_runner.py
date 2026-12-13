@@ -36,6 +36,42 @@ class SandboxRunnerTests(unittest.TestCase):
             self.assertIn(required, joined)
         self.assertNotIn("/var/run/docker.sock", joined)
 
+    def test_scoped_snapshot_is_confined_to_selected_subdirectory(self):
+        with tempfile.TemporaryDirectory() as root_name, tempfile.TemporaryDirectory() as stage_name:
+            root = Path(root_name)
+            scope = root / "SF2AIS"
+            scope.mkdir()
+            (scope / "src").mkdir()
+            (scope / "src" / "project.txt").write_text("project", encoding="utf-8")
+            (root / "sibling-secret.txt").write_text("outside-scope", encoding="utf-8")
+            share = {"folder": str(root)}
+            resolved = sandbox_runner.resolve_scope_root(share, "SF2AIS")
+            self.assertEqual(resolved, scope.resolve())
+            stage = Path(stage_name)
+            initial = sandbox_runner._create_stage(resolved, stage)
+            self.assertEqual(initial, {"src/project.txt"})
+            self.assertFalse((stage / "sibling-secret.txt").exists())
+            (stage / "src" / "project.txt").write_text("changed", encoding="utf-8")
+            sandbox_runner._sync_stage(resolved, stage, initial)
+            self.assertEqual((scope / "src" / "project.txt").read_text(encoding="utf-8"), "changed")
+            self.assertEqual((root / "sibling-secret.txt").read_text(encoding="utf-8"), "outside-scope")
+
+    def test_windows_reserved_device_names_are_filtered(self):
+        for name in ("NUL", "nul.txt", "CON", "PRN.log", "AUX", "COM1", "LPT9", "normal.txt"):
+            expected = name.casefold() != "normal.txt"
+            self.assertEqual(sandbox_runner._is_windows_reserved_component(name), expected)
+
+    def test_scope_rejects_traversal_and_protected_paths(self):
+        with tempfile.TemporaryDirectory() as root_name:
+            root = Path(root_name)
+            (root / "safe").mkdir()
+            (root / ".AI").mkdir()
+            share = {"folder": str(root)}
+            with self.assertRaises(Exception):
+                sandbox_runner.resolve_scope_root(share, "../outside")
+            with self.assertRaises(Exception):
+                sandbox_runner.resolve_scope_root(share, ".AI")
+
     def test_stage_excludes_secrets_and_git_and_syncs_workspace_changes(self):
         with tempfile.TemporaryDirectory() as root_name:
             root = Path(root_name)
