@@ -271,7 +271,7 @@ async def request_security_middleware(request: Request, call_next):
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -887,18 +887,18 @@ async def setup_folders_submit(request: Request):
         probe_block = """
         <h2 style="margin-top:28px;">One more step - install the IP updater</h2>
         <p class="sub">Run this on any computer that stays on. It checks your public IP every 5 minutes
-        and tells %s when it changes, so your link never breaks.</p>
-        <p class="sub">Your probe token (already baked into the download):</p>
-        <code>%s</code>
-        <div class="grid-2" style="margin-top:14px;">
-            <a class="btn secondary" href="/probe/download?token=%s&platform=windows">Windows script</a>
-            <a class="btn secondary" href="/probe/download?token=%s&platform=mac">macOS script</a>
-        </div>
-        <div class="grid-2" style="margin-top:10px;">
-            <a class="btn secondary" href="/probe/download?token=%s&platform=linux">Linux script</a>
-            <a class="btn secondary" href="/probe/setup-guide">Setup instructions</a>
-        </div>
-        """ % (APP_NAME, probe_token, probe_token, probe_token, probe_token)
+        and tells %s when it changes, so your link never breaks. The download uses a private form submission;
+        the probe token is not placed in the URL.</p>
+        <form method="post" action="/probe/download">
+            <input type="hidden" name="token" value="%s">
+            <div class="grid-2" style="margin-top:14px;">
+                <button class="btn secondary" type="submit" name="platform" value="windows">Windows script</button>
+                <button class="btn secondary" type="submit" name="platform" value="mac">macOS script</button>
+                <button class="btn secondary" type="submit" name="platform" value="linux">Linux script</button>
+                <a class="btn secondary" href="/probe/setup-guide">Setup instructions</a>
+            </div>
+        </form>
+        """ % (APP_NAME, html.escape(probe_token, quote=True))
 
     body = brand_header() + step_indicator(4) + ("""
         <h2>You're set up</h2>
@@ -1849,8 +1849,8 @@ PROBE_SCRIPT = """#!/usr/bin/env python3
 import json
 import urllib.request
 
-GATEWAY_URL = "GATEWAY_URL_PLACEHOLDER"
-PROBE_TOKEN = "PROBE_TOKEN_PLACEHOLDER"
+GATEWAY_URL = GATEWAY_URL_PLACEHOLDER
+PROBE_TOKEN = PROBE_TOKEN_PLACEHOLDER
 CACHE_FILE = "sf2ais_probe_last_ip.txt"
 
 
@@ -1898,15 +1898,35 @@ if __name__ == "__main__":
     main()
 """
 
-@app.get("/probe/download")
-def probe_download(token: str = "", platform: str = "linux"):
+@app.post("/probe/download")
+async def probe_download(request: Request):
     config = load_config() or {}
+    expected = config.get("network", {}).get("probe_token", "")
+    form = await request.form()
+    token = form.get("token", "")
+    platform = str(form.get("platform", "linux")).lower()
+    if platform not in {"windows", "mac", "linux"}:
+        raise HTTPException(status_code=400, detail="Unsupported probe platform.")
+    if not isinstance(token, str) or not expected or not secrets.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Invalid probe token.")
+
     gateway_url = build_share_link(config)
     if not gateway_url.startswith("https://"):
         gateway_url = "https://YOUR-GATEWAY-ADDRESS"
-    script = PROBE_SCRIPT.replace("GATEWAY_URL_PLACEHOLDER", gateway_url).replace("PROBE_TOKEN_PLACEHOLDER", token)
-    return Response(content=script, media_type="text/x-python",
-                     headers={"Content-Disposition": "attachment; filename=probe.py"})
+    script = PROBE_SCRIPT.replace(
+        "GATEWAY_URL_PLACEHOLDER", json.dumps(gateway_url)
+    ).replace("PROBE_TOKEN_PLACEHOLDER", json.dumps(expected))
+    return Response(
+        content=script,
+        media_type="text/x-python",
+        headers={
+            "Content-Disposition": "attachment; filename=probe.py",
+            "Cache-Control": "no-store",
+            "Pragma": "no-cache",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 @app.get("/probe/setup-guide", response_class=HTMLResponse)
 def probe_setup_guide():
