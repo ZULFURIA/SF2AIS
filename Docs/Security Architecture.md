@@ -46,7 +46,9 @@ Git operations are repository-wide and are blocked when path-specific rules exis
 
 - Administrator password: bcrypt hash in runtime configuration.
 - Client token: SHA-256 hash in runtime configuration; plaintext shown once.
-- Desktop administrator credential: stored through operating-system secure credential storage.
+- ChatGPT Desktop client token: protected with Windows DPAPI for the current Windows user and stored under a restrictive owner/SYSTEM/Administrators ACL.
+- IP-probe and DDNS tokens: retained in the private deployment configuration because the server must use them; on Windows, the runtime data directory must grant access only to the current user, SYSTEM and Administrators. Non-Windows deployments must apply equivalent owner-only directory/file permissions.
+- The IP-probe script download validates the submitted token in constant time, accepts it through a POST body rather than a URL query, and uses safely escaped Python string literals. Download responses are not cacheable.
 - Tokens, passwords and file contents must never be written to audit logs.
 
 ### 7. Audit and revocation
