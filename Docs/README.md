@@ -32,3 +32,5 @@ This directory contains the current operational and engineering documentation fo
 - Desktop client and shared renderer: ../probe-app/
 - Regression tests: ../tests/
 - Runtime configuration and audit data: ../data/ (private; never commit)
+
+- [Unified Installer & Update Manager](UNIFIED_INSTALLER_AND_UPDATE_MANAGER.md) - target architecture, automatic device-scoped probe enrollment, startup management, signed updates, migration and release acceptance.

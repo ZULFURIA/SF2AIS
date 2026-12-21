@@ -207,7 +207,12 @@ async def router_mapping_renewal_loop():
             logging.exception("Sf2AiS router mapping renewal failed")
 
 
-PROBE_DIST_DIR = Path(__file__).parent / "probe-app" / "dist"
+_configured_desktop_releases = os.getenv("SF2AIS_DESKTOP_RELEASES_DIR")
+_default_desktop_releases = BASE_DIR.parent / "releases"
+_development_desktop_dist = BASE_DIR / "probe-app" / "dist"
+if not _configured_desktop_releases and not _default_desktop_releases.exists() and _development_desktop_dist.exists():
+    _default_desktop_releases = _development_desktop_dist
+PROBE_DIST_DIR = Path(_configured_desktop_releases).expanduser() if _configured_desktop_releases else _default_desktop_releases
 
 app = FastAPI(
     title=APP_NAME,
@@ -1797,6 +1802,85 @@ def desktop_activity(limit: int = 100, admin: str = Depends(admin_auth)):
 # Probe (public IP updater) endpoint + downloadable script
 # ---------------------------------------------------------------------------
 
+@app.post("/api/probe/enroll")
+async def enroll_probe(request: Request, username: str = Depends(admin_auth)):
+    """Issue a device-scoped probe credential to an authenticated administrator."""
+    config = load_config()
+    if config is None:
+        raise HTTPException(status_code=503, detail="Not configured.")
+    try:
+        data = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON.")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
+    device_id = data.get("device_id")
+    device_name = data.get("device_name", "SF2AiS device")
+    if not isinstance(device_id, str):
+        raise HTTPException(status_code=400, detail="Invalid device identifier.")
+    try:
+        device_id = str(uuid.UUID(device_id))
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid device identifier.")
+    if not isinstance(device_name, str) or not device_name.strip() or len(device_name) > 100:
+        raise HTTPException(status_code=400, detail="Invalid device name.")
+    network = config.setdefault("network", {})
+    devices = network.setdefault("probe_devices", [])
+    if not isinstance(devices, list):
+        raise HTTPException(status_code=503, detail="Probe device registry is unavailable.")
+    existing = next((item for item in devices if isinstance(item, dict) and item.get("device_id") == device_id), None)
+    if existing is None and len(devices) >= 25:
+        raise HTTPException(status_code=409, detail="Probe device limit reached. Revoke an unused device first.")
+    credential = secrets.token_urlsafe(32)
+    record = {
+        "device_id": device_id,
+        "device_name": device_name.strip(),
+        "token_hash": hashlib.sha256(credential.encode("utf-8")).hexdigest(),
+        "created_at": now_iso(),
+        "last_seen_at": None,
+        "revoked_at": None,
+    }
+    if existing is None:
+        devices.append(record)
+    else:
+        devices[devices.index(existing)] = record
+    save_config(config)
+    audit_event("probe.enrolled", request=request, detail={"device_id": device_id, "device_name": device_name.strip()})
+    return {"ok": True, "device_id": device_id, "credential": credential}
+
+
+@app.get("/api/probe/devices")
+async def list_probe_devices(username: str = Depends(admin_auth)):
+    config = load_config()
+    if config is None:
+        raise HTTPException(status_code=503, detail="Not configured.")
+    devices = config.get("network", {}).get("probe_devices", [])
+    if not isinstance(devices, list):
+        raise HTTPException(status_code=503, detail="Probe device registry is unavailable.")
+    return {"devices": [
+        {key: item.get(key) for key in ("device_id", "device_name", "created_at", "last_seen_at", "revoked_at")}
+        for item in devices if isinstance(item, dict)
+    ]}
+
+
+@app.delete("/api/probe/devices/{device_id}")
+async def revoke_probe_device(device_id: str, request: Request, username: str = Depends(admin_auth)):
+    config = load_config()
+    if config is None:
+        raise HTTPException(status_code=503, detail="Not configured.")
+    devices = config.get("network", {}).get("probe_devices", [])
+    if not isinstance(devices, list):
+        raise HTTPException(status_code=503, detail="Probe device registry is unavailable.")
+    device = next((item for item in devices if isinstance(item, dict) and item.get("device_id") == device_id), None)
+    if device is None:
+        raise HTTPException(status_code=404, detail="Probe device not found.")
+    if not device.get("revoked_at"):
+        device["revoked_at"] = now_iso()
+        save_config(config)
+        audit_event("probe.revoked", request=request, detail={"device_id": device_id})
+    return {"ok": True, "device_id": device_id, "revoked_at": device["revoked_at"]}
+
+
 @app.post("/api/ip-update")
 async def ip_update(request: Request):
     config = load_config()
@@ -1807,9 +1891,23 @@ async def ip_update(request: Request):
         raise HTTPException(status_code=400, detail="Request body must be a JSON object.")
     token = data.get("token", "")
     ip_value = data.get("ip", "")
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    authenticated_device = None
+    devices = config.get("network", {}).get("probe_devices", [])
+    if bearer and isinstance(devices, list):
+        supplied_hash = hashlib.sha256(bearer.encode("utf-8")).hexdigest()
+        for candidate in devices:
+            if (isinstance(candidate, dict) and not candidate.get("revoked_at")
+                    and secrets.compare_digest(supplied_hash, candidate.get("token_hash", ""))):
+                authenticated_device = candidate
+                break
+    # Backward compatibility: existing manually provisioned probes keep working
+    # until users have upgraded and enrolled this installation.
     expected = config.get("network", {}).get("probe_token", "")
-    if not isinstance(token, str) or not expected or not secrets.compare_digest(token, expected):
-        raise HTTPException(status_code=401, detail="Invalid probe token.")
+    legacy_ok = isinstance(token, str) and bool(expected) and secrets.compare_digest(token, expected)
+    if not authenticated_device and not legacy_ok:
+        raise HTTPException(status_code=401, detail="Invalid or revoked probe credential.")
     if not isinstance(ip_value, str) or len(ip_value) > 64:
         raise HTTPException(status_code=400, detail="Invalid IP format.")
     try:
@@ -1821,6 +1919,8 @@ async def ip_update(request: Request):
     ip = str(parsed_ip)
     config["network"]["last_public_ip"] = ip
     config["network"]["last_ip_update"] = now_iso()
+    if authenticated_device:
+        authenticated_device["last_seen_at"] = now_iso()
     ddns_cfg = config.get("network", {}).get("ddns")
     if ddns_cfg and ddns_cfg.get("token") and ddns_cfg.get("domain"):
         ok, msg = ddns_module.update(
@@ -1942,6 +2042,45 @@ def probe_setup_guide():
         <a class="btn secondary" style="margin-top:20px;" href="/dashboard">Back to dashboard</a>
     """
     return page("Probe Setup", body)
+
+
+@app.get("/api/desktop/version")
+def desktop_release_version(admin: str = Depends(admin_auth)):
+    """Return the packaged desktop release version to authenticated administrators."""
+    package_path = Path(__file__).parent / "probe-app" / "package.json"
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+        version = package["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=503, detail="Desktop package metadata is unavailable.")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?", version):
+        raise HTTPException(status_code=503, detail="Desktop release version metadata is invalid.")
+    return {"version": version}
+
+
+@app.get("/api/desktop/release-manifest")
+def desktop_release_manifest(admin: str = Depends(admin_auth)):
+    """Return the exact signed release-manifest bytes; clients verify the detached signature."""
+    manifest_path = PROBE_DIST_DIR / "sf2ais-release-manifest.json"
+    if not manifest_path.is_file():
+        raise HTTPException(status_code=404, detail="No signed desktop release manifest is published.")
+    return FileResponse(
+        path=str(manifest_path),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.get("/api/desktop/release-manifest.sig")
+def desktop_release_manifest_signature(admin: str = Depends(admin_auth)):
+    signature_path = PROBE_DIST_DIR / "sf2ais-release-manifest.sig"
+    if not signature_path.is_file():
+        raise HTTPException(status_code=404, detail="No signed desktop release signature is published.")
+    return FileResponse(
+        path=str(signature_path),
+        media_type="text/plain",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @app.get("/probe/desktop-app/{platform}")

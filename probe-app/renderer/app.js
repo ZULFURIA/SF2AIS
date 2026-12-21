@@ -1,5 +1,22 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const $ = (id) => document.getElementById(id);
+  if (window.api.runtime === 'web') {
+    const badge = $('app-version');
+    if (badge) badge.textContent = 'Web workspace';
+    if (typeof window.api.getAppVersion === 'function') {
+      window.api.getAppVersion().then(version => {
+        if (badge) badge.textContent = 'Web workspace · desktop release v' + version;
+      }).catch(() => {});
+    }
+  } else if (typeof window.api.getAppVersion === 'function') {
+    window.api.getAppVersion().then(version => {
+      const badge = $('app-version');
+      if (badge) badge.textContent = 'Desktop v' + version;
+    }).catch(() => {
+      const badge = $('app-version');
+      if (badge) badge.textContent = 'Desktop version unavailable';
+    });
+  }
   const pageMeta = {
     dashboard:['Workspace overview','Your secure AI workspace, at a glance.'],
     shares:['Workspace shares','Manage folders and AI client access.'],
@@ -34,9 +51,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('window-close')?.addEventListener('click',()=>window.api.closeWindow());
   document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>setPage(b.dataset.page)));
   document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>setPage(b.dataset.openPage)));
+  const adminPowerShellCard=$('admin-powershell-card');
+  if(window.api.runtime==='web'&&adminPowerShellCard)adminPowerShellCard.style.display='none';
+  $('btn-open-admin-powershell')?.addEventListener('click',async()=>{
+    const button=$('btn-open-admin-powershell');
+    if(typeof window.api.openAdminPowerShell!=='function'){toast('Administrator PowerShell is available from the installed Windows desktop app only.',true);return;}
+    button.disabled=true;
+    try{
+      const result=await window.api.openAdminPowerShell();
+      if(result?.cancelled)toast('Administrator PowerShell launch cancelled.');
+      else toast('Administrator PowerShell launch requested. Approve the Windows UAC prompt to continue.');
+    }catch(error){toast('Could not open Administrator PowerShell: '+error.message,true);}
+    finally{button.disabled=false;}
+  });
   document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>setPage(b.dataset.openPage)));
   const hash=location.hash.replace('#','');if(pageMeta[hash])setPage(hash);
-  const cfgEls={gatewayUrl:$('gateway-url'),probeToken:$('probe-token'),duckdnsSubdomain:$('duckdns-subdomain'),duckdnsToken:$('duckdns-token'),interval:$('interval'),startWithWindows:$('start-with-windows')};
+  const cfgEls={gatewayUrl:$('gateway-url'),duckdnsSubdomain:$('duckdns-subdomain'),duckdnsToken:$('duckdns-token'),interval:$('interval'),startWithWindows:$('start-with-windows')};
   const appearanceDefaults={backgroundOpacity:0,cardOpacity:78,windowBorderStart:'#a07eff',windowBorderEnd:'#398fff',cardBorderStart:'#a897ff',cardBorderEnd:'#398fff',cardFrostStart:'#191f43',cardFrostEnd:'#26376b'};
   const appearanceIds={backgroundOpacity:'background-opacity',cardOpacity:'card-opacity',windowBorderStart:'window-border-start',windowBorderEnd:'window-border-end',cardBorderStart:'card-border-start',cardBorderEnd:'card-border-end',cardFrostStart:'card-frost-start',cardFrostEnd:'card-frost-end'};
   let appearanceSaveTimer=null;
@@ -140,7 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   async function loadConfig() {
     const cfg=await window.api.getConfig();
-    cfgEls.gatewayUrl.value=cfg.gatewayUrl||'';cfgEls.probeToken.value=cfg.probeToken||'';
+    cfgEls.gatewayUrl.value=cfg.gatewayUrl||'';
     cfgEls.duckdnsSubdomain.value=cfg.duckdnsSubdomain||'';cfgEls.duckdnsToken.value=cfg.duckdnsToken||'';
     cfgEls.interval.value=cfg.intervalMinutes||5;cfgEls.startWithWindows.checked=!!cfg.startWithWindows;applyAppearance(cfg);updateUI(cfg);
   }
@@ -151,7 +181,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   async function checkNow() {
     toast('Checking public IP…');
-    try {const result=await window.api.checkNow();if(result.error)toast('Check failed: '+result.error,true);else if(result.skipped)toast('Configure gateway and probe token first',true);else if(result.ok)toast('IP reported successfully');else toast('IP check completed; no change or report pending');await refreshLogs();}
+    try {const result=await window.api.checkNow();if(result.error)toast('Check failed: '+result.error,true);else if(result.skipped)toast('Connect this installation to an SF2AiS server first',true);else if(result.ok)toast('IP reported successfully');else toast('IP check completed; no change or report pending');await refreshLogs();}
     catch(e){toast('IP check failed: '+e.message,true);}
   }
   $('btn-check-now')?.addEventListener('click',checkNow);$('btn-dash-check-now')?.addEventListener('click',checkNow);$('btn-top-check')?.addEventListener('click',checkNow);
@@ -159,8 +189,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   ['btn-top-notifications','btn-dashboard-settings','btn-top-settings','btn-top-workspace','btn-dashboard-workspace'].forEach(id=>{const el=document.getElementById(id);el?.addEventListener('click',()=>{if(id.includes('notifications'))toast('No new workspace notifications.');else setPage(id.includes('workspace')?'dashboard':'settings');});});
   $('btn-hero-dashboard')?.addEventListener('click',()=>window.api.openDashboard('dashboard'));
   $('btn-save')?.addEventListener('click',async()=>{
-    const cfg={gatewayUrl:cfgEls.gatewayUrl.value.trim(),probeToken:cfgEls.probeToken.value.trim(),duckdnsSubdomain:cfgEls.duckdnsSubdomain.value.trim(),duckdnsToken:cfgEls.duckdnsToken.value.trim(),intervalMinutes:Math.min(1440,Math.max(1,parseInt(cfgEls.interval.value,10)||5)),startWithWindows:cfgEls.startWithWindows.checked,...readAppearance()};
-    try{await window.api.saveConfig(cfg);const ok=await window.api.toggleStartup(cfg.startWithWindows);if(ok===false)throw new Error('Could not update Windows startup registration');toast('Settings saved');}
+    const cfg={duckdnsSubdomain:cfgEls.duckdnsSubdomain.value.trim(),duckdnsToken:cfgEls.duckdnsToken.value.trim(),intervalMinutes:Math.min(1440,Math.max(1,parseInt(cfgEls.interval.value,10)||5)),startWithWindows:cfgEls.startWithWindows.checked,...readAppearance()};
+    try{const {startWithWindows,...localSettings}=cfg;await window.api.saveConfig(localSettings);await window.api.toggleStartup(startWithWindows);toast('Settings saved');}
     catch(e){toast('Could not save settings: '+e.message,true);}
   });
   $('btn-start-probe')?.addEventListener('click',async()=>{await window.api.startProbe();toast('Probe started');});
@@ -169,11 +199,36 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('btn-clear-logs')?.addEventListener('click',async()=>{await window.api.clearLogs();await refreshLogs();toast('Local log cleared');});
   $('btn-ide-guide')?.addEventListener('click',()=>window.api.openIdeGuide());
   $('btn-open-duckdns')?.addEventListener('click',()=>window.api.openExternal('https://www.duckdns.org/'));
-  $('btn-scheduler')?.addEventListener('click',async()=>{toast('Creating Windows task…');const r=await window.api.createScheduledTask();toast(r.ok?'Scheduled task created':'Task creation failed: '+(r.error||'unknown'),!r.ok);});
 
   let desktopState=null, activeShareId='', activeProjectClientId='', projectPathRules=[], projectPickerPath='';
   const apiCall=(method,path,body)=>window.api.desktopApi({method,path,body});
   const escHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  async function refreshProbeDevices(){
+    const list=$('probe-device-list');if(!list)return;
+    list.innerHTML='<p class="muted">Loading enrolled devices…</p>';
+    try{
+      const result=await apiCall('GET','/api/probe/devices');
+      const devices=Array.isArray(result?.devices)?result.devices:[];
+      if(!devices.length){list.innerHTML='<p class="muted">No probe devices have enrolled with this server yet.</p>';return;}
+      list.innerHTML=devices.map(device=>{
+        const revoked=!!device.revoked_at;
+        const created=device.created_at?new Date(device.created_at).toLocaleString():'Unknown';
+        const seen=device.last_seen_at?new Date(device.last_seen_at).toLocaleString():'Never';
+        return '<div class="native-list-row"><div class="native-list-main"><b>'+escHtml(device.device_name||'Unnamed device')+'</b><small>'+escHtml(device.device_id)+'</small><small>Created '+escHtml(created)+' · Last seen '+escHtml(seen)+'</small><small><span class="status-tag '+(revoked?'danger':'')+'">'+(revoked?'Revoked':'Active')+'</span></small></div>'+(revoked?'':'<button class="btn danger" type="button" data-revoke-probe-device="'+escHtml(device.device_id)+'">Revoke device</button>')+'</div>';
+      }).join('');
+    }catch(error){list.innerHTML='<p class="muted">Could not load enrolled devices: '+escHtml(error.message)+'</p>';}
+  }
+  $('btn-refresh-probe-devices')?.addEventListener('click',refreshProbeDevices);
+  $('probe-device-list')?.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-revoke-probe-device]');if(!button)return;
+    const deviceId=button.dataset.revokeProbeDevice;
+    if(!confirm('Revoke this device credential? The device will stop reporting until it is enrolled again.'))return;
+    button.disabled=true;
+    try{await apiCall('DELETE','/api/probe/devices/'+encodeURIComponent(deviceId));toast('Probe device credential revoked.');await refreshProbeDevices();}
+    catch(error){toast(error.message,true);button.disabled=false;}
+  });
+  document.querySelectorAll('.nav-item[data-page="settings"]').forEach(button=>button.addEventListener('click',refreshProbeDevices));
+  if($('page-settings')?.classList.contains('active'))refreshProbeDevices();
   const activeShare=()=>desktopState?.shares?.find(s=>s.id===activeShareId)||null;
   const activeProjectClient=()=>activeShare()?.clients?.find(c=>c.id===activeProjectClientId)||null;
   function renderNativeShares(){
@@ -355,10 +410,30 @@ document.addEventListener('DOMContentLoaded', async () => {
       await refreshMonitor();
     }catch(error){toast(error.message,true);button.disabled=false;}
   });
+  $('btn-check-updates')?.addEventListener('click',async()=>{
+    const button=$('btn-check-updates'),status=$('update-check-status');
+    button.disabled=true;status.textContent='Verifying signed release…';
+    try{
+      const result=await window.api.checkForUpdates();
+      if(window.api.runtime==='web'){
+        status.textContent='Latest signed desktop release: v'+result.latestVersion;
+      }else if(!result.releaseAvailable){
+        status.textContent='Signed manifest is valid, but no installer matches this device architecture.';
+      }else if(result.updateAvailable){
+        status.textContent='Update available: v'+result.latestVersion+' (installed v'+result.currentVersion+').';
+      }else{
+        status.textContent='Desktop is up to date (v'+result.currentVersion+').';
+      }
+      toast('Signed release manifest verified.');
+    }catch(error){
+      status.textContent='Update check failed: '+error.message;
+      toast('Update check failed: '+error.message,true);
+    }finally{button.disabled=false;}
+  });
   document.querySelectorAll('[data-installer-platform]').forEach(button=>button.addEventListener('click',async()=>{
     const platform=button.dataset.installerPlatform,arch=button.dataset.installerArch;
-    const status=$('installer-download-status');button.disabled=true;status.textContent='Preparing '+platform+' '+arch+' installer…';
-    try{const result=await window.api.downloadInstaller(platform,arch);status.textContent=result?.canceled?'Download cancelled.':'Saved '+(result?.filename||platform+' '+arch+' installer')+'.';toast(result?.canceled?'Download cancelled.':'Installer downloaded successfully.');}
+    const status=$('installer-download-status');button.disabled=true;status.textContent='Verifying signed release and preparing '+platform+' '+arch+' installer…';
+    try{const result=await window.api.downloadInstaller(platform,arch);status.textContent=result?.canceled?'Download cancelled.':'Verified and saved '+(result?.filename||platform+' '+arch+' installer')+'.';toast(result?.canceled?'Download cancelled.':'Signed installer verified and downloaded successfully.');}
     catch(error){status.textContent='Download unavailable: '+error.message;toast('Installer download failed: '+error.message,true);}
     finally{button.disabled=false;}
   }));

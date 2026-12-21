@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,7 +52,12 @@ class SandboxRunnerTests(unittest.TestCase):
             initial = sandbox_runner._create_stage(resolved, stage)
             self.assertEqual(initial, {"src/project.txt"})
             self.assertFalse((stage / "sibling-secret.txt").exists())
-            (stage / "src" / "project.txt").write_text("changed", encoding="utf-8")
+            staged_file = stage / "src" / "project.txt"
+            staged_file.write_text("changed", encoding="utf-8")
+            original_stat = (scope / "src" / "project.txt").stat()
+            # Simulate a filesystem whose timestamp granularity makes the edited
+            # same-length file retain the original snapshot timestamp.
+            os.utime(staged_file, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
             sandbox_runner._sync_stage(resolved, stage, initial)
             self.assertEqual((scope / "src" / "project.txt").read_text(encoding="utf-8"), "changed")
             self.assertEqual((root / "sibling-secret.txt").read_text(encoding="utf-8"), "outside-scope")

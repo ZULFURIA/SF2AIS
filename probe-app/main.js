@@ -3,8 +3,10 @@ const path = require('path');
 const fs = require('fs');
 const https = require('https');
 const http = require('http');
-const { exec, execFile } = require('child_process');
+const { execFile } = require('child_process');
 const os = require('os');
+const crypto = require('crypto');
+const { verifyManifest, verifyArtifact, compareVersions } = require('./release-verifier');
 
 // ---------------------------------------------------------------------------
 // Paths & Config
@@ -13,6 +15,7 @@ const CONFIG_DIR = path.join(os.homedir(), '.sf2ais-probe');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json');
 const LOG_PATH = path.join(CONFIG_DIR, 'probe.log');
 const ADMIN_SECRET_PATH = path.join(CONFIG_DIR, 'server-admin.enc');
+const PROBE_CREDENTIAL_PATH = path.join(CONFIG_DIR, 'probe-credential.enc');
 
 function ensureConfigDir() {
   if (!fs.existsSync(CONFIG_DIR)) fs.mkdirSync(CONFIG_DIR, { recursive: true });
@@ -61,6 +64,67 @@ function clearAdminSecret() {
   try { fs.unlinkSync(ADMIN_SECRET_PATH); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
+function saveProbeCredential(credential) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure credential storage is unavailable.');
+  fs.writeFileSync(PROBE_CREDENTIAL_PATH, safeStorage.encryptString(credential), { mode: 0o600 });
+}
+
+function readProbeCredential() {
+  if (!fs.existsSync(PROBE_CREDENTIAL_PATH)) return '';
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure credential storage is unavailable.');
+  return safeStorage.decryptString(fs.readFileSync(PROBE_CREDENTIAL_PATH));
+}
+
+async function enrollProbe() {
+  const base = String(config.serverUrl || '').replace(/\/$/, '');
+  const username = String(config.adminUsername || '');
+  const password = readAdminSecret();
+  if (!base || !username || !password) throw new Error('Connect to an SF2AiS server before enrolling the probe.');
+  const target = new URL('/api/probe/enroll', base);
+  const localHttp = target.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(target.hostname);
+  if (target.protocol !== 'https:' && !localHttp) throw new Error('Remote probe enrollment requires HTTPS.');
+  const deviceId = config.probeDeviceId || crypto.randomUUID();
+  config.probeDeviceId = deviceId;
+  saveConfig(config);
+  const response = await fetch(target, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Basic ' + Buffer.from(username + ':' + password).toString('base64'),
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ device_id: deviceId, device_name: os.hostname() }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const raw = await response.text();
+  let payload = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch {}
+  if (!response.ok || !payload.credential) throw new Error(payload.detail || ('Probe enrollment failed with HTTP ' + response.status));
+  saveProbeCredential(payload.credential);
+  config.probeDeviceId = deviceId;
+  config.gatewayUrl = base;
+  delete config.probeToken;
+  saveConfig(config);
+  log('Probe enrolled with device-scoped credentials.');
+  return { enrolled: true, deviceId };
+}
+
+async function revokeProbeCredential() {
+  if (!config.probeDeviceId || !config.serverUrl || !config.adminUsername || !fs.existsSync(ADMIN_SECRET_PATH)) return false;
+  const base = String(config.serverUrl).replace(/\/$/, '');
+  const target = new URL('/api/probe/devices/' + encodeURIComponent(config.probeDeviceId), base);
+  const password = readAdminSecret();
+  const localHttp = target.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(target.hostname);
+  if (target.protocol !== 'https:' && !localHttp) throw new Error('Remote credential revocation requires HTTPS.');
+  const response = await fetch(target, {
+    method: 'DELETE',
+    headers: { Authorization: 'Basic ' + Buffer.from(config.adminUsername + ':' + password).toString('base64') },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok && response.status !== 404) throw new Error('Server rejected probe credential revocation (HTTP ' + response.status + ').');
+  return response.ok;
+}
+
 function desktopApiPath(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
     throw new Error('Desktop API path is not permitted.');
@@ -71,6 +135,7 @@ function desktopApiPath(value) {
   }
   const pathname = parsed.pathname;
   const sharePath = /^\/api\/desktop\/shares(?:\/[a-f0-9-]+(?:\/clients(?:\/[a-f0-9-]+)?)?)?$/.test(pathname);
+  const probeDevicePath = /^\/api\/probe\/devices\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pathname);
   const exactPaths = new Set([
     '/api/desktop/state',
     '/api/desktop/activity',
@@ -80,9 +145,10 @@ function desktopApiPath(value) {
     '/api/desktop/network/discover',
     '/api/desktop/network/verification',
     '/api/monitor/sessions',
-    '/api/monitor/events'
+    '/api/monitor/events',
+    '/api/probe/devices'
   ]);
-  if (!exactPaths.has(pathname) && !sharePath) {
+  if (!exactPaths.has(pathname) && !sharePath && !probeDevicePath) {
     throw new Error('Desktop API path is not permitted.');
   }
   const queryKeys = [...parsed.searchParams.keys()];
@@ -116,6 +182,7 @@ async function callDesktopApi(method, apiPath, body) {
   const safePath = desktopApiPath(apiPath);
   const target = new URL(safePath, base);
   const sharePath = /^\/api\/desktop\/shares(?:\/[a-f0-9-]+(?:\/clients(?:\/[a-f0-9-]+)?)?)?$/.test(target.pathname);
+  const probeDevicePath = /^\/api\/probe\/devices\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target.pathname);
   const allowedMethods = {
     '/api/desktop/state': ['GET'],
     '/api/desktop/activity': ['GET'],
@@ -125,9 +192,10 @@ async function callDesktopApi(method, apiPath, body) {
     '/api/desktop/network/discover': ['POST'],
     '/api/desktop/network/verification': ['POST'],
     '/api/monitor/sessions': ['GET'],
-    '/api/monitor/events': ['GET']
+    '/api/monitor/events': ['GET'],
+    '/api/probe/devices': ['GET']
   };
-  if (!(sharePath ? ['GET', 'POST', 'PATCH', 'DELETE'] : (allowedMethods[target.pathname] || [])).includes(method)) {
+  if (!(sharePath ? ['GET', 'POST', 'PATCH', 'DELETE'] : probeDevicePath ? ['DELETE'] : (allowedMethods[target.pathname] || [])).includes(method)) {
     throw new Error('Desktop API method is not permitted for this path.');
   }
   if (target.origin !== new URL(base).origin) throw new Error('Cross-origin desktop API requests are blocked.');
@@ -158,9 +226,14 @@ async function connectServer({ serverUrl, username, password }) {
   saveAdminSecret(password);
   try {
     const state = await callDesktopApi('GET', '/api/desktop/state');
+    config.gatewayUrl = base;
     saveConfig(config);
+    let probeEnrollment = null;
+    try { probeEnrollment = await enrollProbe(); }
+    catch (enrollmentError) { log('Probe enrollment pending: ' + enrollmentError.message); }
+    if (probeEnrollment?.enrolled || config.probeToken) startLoop();
     log('Connected to SF2AiS control plane: ' + base);
-    return { connected: true, serverUrl: base, username: config.adminUsername, state };
+    return { connected: true, serverUrl: base, username: config.adminUsername, state, probeEnrollment };
   } catch (error) {
     config = previous;
     if (previousSecret) fs.writeFileSync(ADMIN_SECRET_PATH, previousSecret, { mode: 0o600 });
@@ -228,14 +301,14 @@ function reportToDuckDns(ip) {
 function reportIp(ip) {
   return new Promise((resolve, reject) => {
     const url = new URL(config.gatewayUrl.replace(/\/$/, '') + '/api/ip-update');
-    const payload = JSON.stringify({ token: config.probeToken, ip });
+    const credential = readProbeCredential();
+    const payload = JSON.stringify(credential ? { ip } : { token: config.probeToken || '', ip });
     const client = url.protocol === 'https:' ? https : http;
+    const headers = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) };
+    if (credential) headers.Authorization = 'Bearer ' + credential;
     const req = client.request(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(payload),
-      },
+      headers,
       timeout: 15000,
     }, (res) => {
       let data = '';
@@ -253,12 +326,23 @@ function reportIp(ip) {
 }
 
 async function doCheck(force = false) {
-  if (!config.gatewayUrl || !config.probeToken) {
-    log('Skipped check â€” gateway or token not configured');
+  if (!config.gatewayUrl) {
+    log('Skipped check: connect this installation to an SF2AiS server first.');
     return { skipped: true };
   }
 
   try {
+    if (!fs.existsSync(PROBE_CREDENTIAL_PATH) && fs.existsSync(ADMIN_SECRET_PATH)) {
+      try { await enrollProbe(); }
+      catch (enrollmentError) {
+        if (!config.probeToken) throw enrollmentError;
+        log('Probe migration pending; continuing with the legacy credential: ' + enrollmentError.message);
+      }
+    }
+    if (!fs.existsSync(PROBE_CREDENTIAL_PATH) && !config.probeToken) {
+      log('Skipped check: probe enrollment is required.');
+      return { skipped: true, enrollmentRequired: true };
+    }
     const ip = await fetchPublicIp();
     currentPublicIp = ip;
 
@@ -355,7 +439,7 @@ function createTray() {
 
 function updateTrayMenu() {
   if (!tray) return;
-  const statusText = isRunning ? `ðŸŸ¢ Running â€” ${currentPublicIp || 'checking...'}` : `ðŸ”´ Stopped`;
+  const statusText = isRunning ? `Ã°Å¸Å¸Â¢ Running Ã¢â‚¬â€ ${currentPublicIp || 'checking...'}` : `Ã°Å¸â€Â´ Stopped`;
   const template = [
     { label: 'Sf2AiS Probe', enabled: false },
     { type: 'separator' },
@@ -366,7 +450,7 @@ function updateTrayMenu() {
     },
     { label: 'Check Now', click: () => doCheck(true) },
     { type: 'separator' },
-    { label: 'Open Dashboardâ€¦', click: () => openDashboard() },
+    { label: 'Open DashboardÃ¢â‚¬Â¦', click: () => openDashboard() },
     { label: 'Open Settings', click: () => showWindow() },
     { type: 'separator' },
     {
@@ -457,6 +541,36 @@ function openDashboard(section = 'dashboard') {
   const base = (config.gatewayUrl || 'http://127.0.0.1:8000').replace(/\/$/, '');
   shell.openExternal(base + (routes[section] || routes.dashboard));
 }
+
+async function fetchSignedReleaseManifest() {
+  const base = String(config.serverUrl || '').replace(/\/$/, '');
+  const username = String(config.adminUsername || '');
+  const password = readAdminSecret();
+  if (!base || !username || !password) throw new Error('Connect this desktop app to an authenticated SF2AiS server first (System Settings).');
+  const baseUrl = new URL(base);
+  const localHttp = baseUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(baseUrl.hostname);
+  if (baseUrl.protocol !== 'https:' && !localHttp) throw new Error('Remote release checks require HTTPS.');
+  if (baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) throw new Error('The saved server URL contains unsupported components.');
+  const authHeaders = { Authorization: 'Basic ' + Buffer.from(username + ':' + password).toString('base64') };
+  const [manifestResponse, signatureResponse] = await Promise.all([
+    fetch(new URL('/api/desktop/release-manifest', baseUrl), { headers: authHeaders, signal: AbortSignal.timeout(15000), cache: 'no-store' }),
+    fetch(new URL('/api/desktop/release-manifest.sig', baseUrl), { headers: authHeaders, signal: AbortSignal.timeout(15000), cache: 'no-store' })
+  ]);
+  if (!manifestResponse.ok || !signatureResponse.ok) throw new Error('A signed desktop release manifest is not available. Updates are blocked until the server publishes one.');
+  if (new URL(manifestResponse.url).origin !== baseUrl.origin || new URL(signatureResponse.url).origin !== baseUrl.origin) throw new Error('Release manifest redirects are not permitted.');
+  const bytes = Buffer.from(await manifestResponse.arrayBuffer());
+  return { manifest: verifyManifest(bytes, await signatureResponse.text()), baseUrl, authHeaders };
+}
+
+async function checkForUpdates() {
+  const { manifest } = await fetchSignedReleaseManifest();
+  const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux';
+  const arch = process.arch === 'arm64' ? 'arm64' : process.arch === 'x64' ? 'x64' : '';
+  const releaseAvailable = !!manifest.releases.find(item => item.platform === platform && item.arch === arch);
+  const currentVersion = app.getVersion();
+  return { currentVersion, latestVersion: manifest.version, updateAvailable: compareVersions(manifest.version, currentVersion) > 0, releaseAvailable, expiresAt: manifest.expires_at };
+}
+
 async function downloadInstaller(platform, arch) {
   const allowedPlatforms = new Set(['windows', 'macos', 'linux']);
   const allowedArchitectures = new Set(['x64', 'arm64']);
@@ -465,21 +579,15 @@ async function downloadInstaller(platform, arch) {
   if (!allowedPlatforms.has(platform) || !allowedArchitectures.has(arch)) {
     throw new Error('Unsupported installer platform or architecture.');
   }
-  const base = String(config.serverUrl || '').replace(/\/$/, '');
-  const username = String(config.adminUsername || '');
-  const password = readAdminSecret();
-  if (!base || !username || !password) {
-    throw new Error('Connect this desktop app to an authenticated SF2AiS server first (System Settings).');
-  }
-  const baseUrl = new URL(base);
-  const localHttp = baseUrl.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(baseUrl.hostname);
-  if (baseUrl.protocol !== 'https:' && !localHttp) throw new Error('Remote installer downloads require HTTPS.');
-  if (baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) throw new Error('The saved server URL contains unsupported components.');
+  const { manifest, baseUrl, authHeaders } = await fetchSignedReleaseManifest();
+  const release = manifest.releases.find(item => item.platform === platform && item.arch === arch);
+  if (!release) throw new Error('The signed release manifest does not contain this platform and architecture.');
   const target = new URL('/probe/desktop-app/' + platform + '?arch=' + arch, baseUrl);
   if (target.origin !== baseUrl.origin) throw new Error('Installer download origin is not permitted.');
   const response = await fetch(target, {
-    headers: { Authorization: 'Basic ' + Buffer.from(username + ':' + password).toString('base64') },
-    signal: AbortSignal.timeout(120000)
+    headers: authHeaders,
+    signal: AbortSignal.timeout(120000),
+    cache: 'no-store'
   });
   if (!response.ok) {
     const message = await response.text();
@@ -487,16 +595,19 @@ async function downloadInstaller(platform, arch) {
     try { detail = JSON.parse(message).detail || message; } catch {}
     throw new Error(detail || ('Installer server returned HTTP ' + response.status));
   }
+  if (new URL(response.url).origin !== baseUrl.origin) throw new Error('Installer download redirects are not permitted.');
   const disposition = response.headers.get('content-disposition') || '';
   const match = disposition.match(/filename="?([^";]+)"?/i);
   const fallback = 'SF2AiS-' + platform + '-' + arch + '-installer';
   const filename = path.basename(match ? match[1] : fallback).replace(/[<>:"\/\\|?*]/g, '_');
+  if (filename !== release.filename) throw new Error('Downloaded installer filename does not match the signed release manifest.');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  verifyArtifact(bytes, release);
   const filters = platform === 'windows' ? [{ name: 'Windows installer', extensions: ['exe'] }]
     : platform === 'macos' ? [{ name: 'macOS installer', extensions: ['dmg', 'zip'] }]
     : [{ name: 'Linux installer', extensions: ['AppImage', 'deb'] }];
   const choice = await dialog.showSaveDialog(win, { defaultPath: filename, filters });
   if (choice.canceled || !choice.filePath) return { canceled: true };
-  const bytes = Buffer.from(await response.arrayBuffer());
   await fs.promises.writeFile(choice.filePath, bytes, { flag: 'wx' }).catch(async error => {
     if (error.code !== 'EEXIST') throw error;
     await fs.promises.writeFile(choice.filePath, bytes);
@@ -507,10 +618,12 @@ async function downloadInstaller(platform, arch) {
 // IPC Handlers
 // ---------------------------------------------------------------------------
 ipcMain.handle('download-installer', async (_event, details) => downloadInstaller(details?.platform, details?.arch));
+ipcMain.handle('check-for-updates', async () => checkForUpdates());
 ipcMain.handle('get-config', () => loadConfig());
+ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('connection-status', () => ({ connected: !!(config.serverUrl && config.adminUsername && fs.existsSync(ADMIN_SECRET_PATH)), serverUrl: config.serverUrl || '', username: config.adminUsername || '' }));
 ipcMain.handle('connect-server', async (_event, details) => connectServer(details || {}));
-ipcMain.handle('disconnect-server', () => { clearAdminSecret(); config.serverUrl = ''; config.adminUsername = ''; saveConfig(config); log('Disconnected from SF2AiS control plane'); return { connected: false }; });
+ipcMain.handle('disconnect-server', async () => { let revoked = false; try { revoked = await revokeProbeCredential(); } catch (error) { log('Probe credential revocation could not be confirmed: ' + error.message); } clearAdminSecret(); try { fs.unlinkSync(PROBE_CREDENTIAL_PATH); } catch (error) { if (error.code !== 'ENOENT') throw error; } config.serverUrl = ''; config.gatewayUrl = ''; config.adminUsername = ''; delete config.probeToken; saveConfig(config); log('Disconnected from SF2AiS control plane; local probe credential cleared' + (revoked ? ' and revoked on server.' : '.')); return { connected: false, revoked }; });
 ipcMain.handle('desktop-api', async (_event, request) => {
   const method = String(request && request.method || 'GET').toUpperCase();
   if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(method)) throw new Error('Unsupported desktop API method.');
@@ -539,6 +652,38 @@ ipcMain.handle('window-close', () => { if (win) win.close(); });
 ipcMain.handle('window-exit', () => { isQuitting = true; stopLoop(); app.quit(); });
 ipcMain.handle('open-local-permissions', () => shell.openExternal('http://127.0.0.1:8000/workspace#permissions'));
 ipcMain.handle('open-ide-guide', () => shell.openPath(path.join(__dirname, '..', 'vscode-extension', 'README.md')));
+ipcMain.handle('open-admin-powershell', async () => {
+  if (process.platform !== 'win32') throw new Error('Administrator PowerShell is available only on Windows.');
+  const options = {
+    type: 'warning',
+    title: 'Open Administrator PowerShell',
+    message: 'Open an elevated Windows PowerShell window?',
+    detail: 'This opens an interactive PowerShell session with administrator privileges. SF2AiS will not run commands in that window. Windows User Account Control (UAC) will ask you to approve elevation.',
+    buttons: ['Cancel', 'Continue to UAC'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const confirmation = win
+    ? await dialog.showMessageBox(win, options)
+    : await dialog.showMessageBox(options);
+  if (confirmation.response !== 1) return { opened: false, cancelled: true };
+  const command = 'Start-Process -FilePath (Join-Path $env:WINDIR "System32\\WindowsPowerShell\\v1.0\\powershell.exe") -Verb RunAs';
+  try {
+    await new Promise((resolve, reject) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+      windowsHide: true,
+      timeout: 15000,
+    }, (error, stdout, stderr) => {
+      if (error) return reject(new Error((stderr || stdout || error.message).trim()));
+      resolve();
+    }));
+  } catch (error) {
+    if (error.code === 1223 || /cancelled|canceled/i.test(error.message)) return { opened: false, cancelled: true };
+    throw error;
+  }
+  log('Administrator PowerShell launch request accepted by Windows after UAC approval.');
+  return { opened: true };
+});
 ipcMain.handle('open-external', (e, url) => shell.openExternal(url));
 
 ipcMain.handle('get-logs', () => {
@@ -556,39 +701,37 @@ ipcMain.handle('clear-logs', () => {
   } catch (e) { return false; }
 });
 
-// Windows startup toggle via registry / task
-ipcMain.handle('toggle-startup', async (e, enable) => {
-  config.startWithWindows = enable;
-  saveConfig(config);
+// One startup mechanism per platform. Windows uses the managed scheduled task
+// script also used by the installer; do not create a parallel Run registry entry.
+ipcMain.handle('toggle-startup', async (_event, enable) => {
+  const requested = Boolean(enable);
   if (process.platform === 'win32') {
-    return new Promise((resolve) => {
-      const appPath = process.execPath;
-      const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
-      if (enable) {
-        exec(`reg add "${key}" /v Sf2AiSProbe /t REG_SZ /d "${appPath}" /f`, (err) => {
-          resolve(!err);
-        });
-      } else {
-        exec(`reg delete "${key}" /v Sf2AiSProbe /f`, (err) => {
-          resolve(true); // deleting nonexistent key errors, that's fine
-        });
-      }
-    });
+    const scriptPath = app.isPackaged
+      ? path.join(process.resourcesPath, 'scripts', 'Startup-win.ps1')
+      : path.join(__dirname, 'scripts', 'Startup-win.ps1');
+    if (!fs.existsSync(scriptPath)) throw new Error('Startup manager script is missing: ' + scriptPath);
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath];
+    if (requested) {
+      args.push('-AppPath', process.execPath, '-AppDir', path.dirname(process.execPath), '-ConfigDir', CONFIG_DIR);
+    } else {
+      args.push('-Disable');
+    }
+    await new Promise((resolve, reject) => execFile('powershell.exe', args, {
+      timeout: 30000, windowsHide: true
+    }, (error, stdout, stderr) => {
+      if (error) return reject(new Error((stderr || stdout || error.message).trim()));
+      resolve();
+    }));
+  } else if (process.platform === 'darwin') {
+    app.setLoginItemSettings({ openAtLogin: requested });
+  } else {
+    throw new Error('Automatic startup management is not yet supported on this platform.');
   }
+  config.startWithWindows = requested;
+  saveConfig(config);
   return true;
 });
 
-// Create Windows Task Scheduler entry from a real file outside app.asar.
-ipcMain.handle('create-scheduled-task', async () => {
-  if (process.platform !== 'win32') return { ok: false, error: 'Task Scheduler is only available on Windows.' };
-  const psPath = app.isPackaged ? path.join(process.resourcesPath, 'scripts', 'Startup-win.ps1') : path.join(__dirname, 'scripts', 'Startup-win.ps1');
-  if (!fs.existsSync(psPath)) { const message = 'PowerShell script not found: ' + psPath; log(message); return { ok: false, error: message }; }
-  const args = ['-ExecutionPolicy','Bypass','-NoProfile','-NonInteractive','-File',psPath,'-AppPath',process.execPath,'-AppDir',path.dirname(process.execPath),'-ConfigDir',CONFIG_DIR];
-  return new Promise((resolve) => execFile('powershell.exe', args, { timeout: 30000, windowsHide: true }, (err, stdout, stderr) => {
-    if (err) { log('Task scheduler script failed: ' + err.message + '\n' + (stderr || '')); resolve({ ok: false, error: stderr || err.message }); }
-    else { log('Task scheduler script output: ' + stdout); resolve({ ok: true, output: stdout }); }
-  }));
-});
 // App Lifecycle: keep one instance even if both startup mechanisms are enabled.
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) { app.quit(); }
@@ -597,8 +740,9 @@ if (hasSingleInstanceLock) app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   createTray();
   createWindow();
-  // Auto-start if configured
-  if (config.startWithWindows) {
+  // Start the probe whenever a previously enrolled desktop session is opened.
+  // The separate startup preference controls whether this app is launched at sign-in.
+  if (config.gatewayUrl && (fs.existsSync(PROBE_CREDENTIAL_PATH) || config.probeToken)) {
     startLoop();
   }
 });

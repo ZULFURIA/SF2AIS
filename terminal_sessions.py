@@ -89,7 +89,6 @@ class TerminalSessionManager:
         try:
             if session.finalized:
                 return
-            session.finalized = True
             try:
                 if sync and session.stage_dir.exists():
                     if session.share_root is None:
@@ -104,6 +103,10 @@ class TerminalSessionManager:
                 if session.status == "running":
                     session.status = "closed"
                 session.last_activity = time.time()
+                # Publish completion only after sync and stage cleanup finish.
+                # Callers waiting on finalized must not tear down the share root
+                # while the reader thread is still copying files back.
+                session.finalized = True
         finally:
             session.finalize_lock.release()
 

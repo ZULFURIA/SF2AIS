@@ -134,7 +134,21 @@ def _sync_stage(root: Path, stage: Path, initial: set[str]) -> None:
                 src_stat = source.stat()
                 dst_stat = target.stat() if target.exists() else None
                 if dst_stat and src_stat.st_size == dst_stat.st_size and src_stat.st_mtime_ns == dst_stat.st_mtime_ns:
-                    continue
+                    # Timestamp granularity varies by filesystem (notably on Windows).
+                    # A sandbox edit can retain the copied timestamp while changing
+                    # same-length content, so metadata alone must never suppress sync.
+                    same_contents = True
+                    with source.open("rb") as source_handle, target.open("rb") as target_handle:
+                        while True:
+                            source_chunk = source_handle.read(1024 * 1024)
+                            target_chunk = target_handle.read(1024 * 1024)
+                            if source_chunk != target_chunk:
+                                same_contents = False
+                                break
+                            if not source_chunk:
+                                break
+                    if same_contents:
+                        continue
                 fd, temp_name = tempfile.mkstemp(prefix=".sf2ais-sync-", suffix=".tmp", dir=str(target.parent))
                 os.close(fd)
                 try:

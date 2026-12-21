@@ -1,6 +1,6 @@
 # SF2AiS Product Roadmap
 
-_Last updated: 2026-11-13_
+_Last updated: 2026-12-14_
 
 SF2AiS is a self-hosted project workspace that gives each registered AI/user identity separately controlled access to selected local project folders over authenticated HTTP.
 
@@ -45,3 +45,8 @@ SF2AiS is a self-hosted project workspace that gives each registered AI/user ide
 - The backend enforces access; renderer controls are not trusted.
 - CLI and Git cannot bypass narrower path restrictions.
 - Revoking a token prevents subsequent API requests from authenticating.
+
+
+## Unified installation and lifecycle management (2026-12-14)
+
+The unified installer track is in active implementation. Windows NSIS now offers a desktop-at-sign-in choice, desktop startup settings use one scheduled-task manager, and the desktop displays its installed version. New desktop connections can enroll a device-scoped probe credential; the manual token field has been removed, server-side hashes and administrator revocation/listing APIs are in place, and legacy tokens remain compatible during migration. The current Windows x64 validation installer is version 1.1.7 and remains unsigned. Desktop and browser installer downloads now fail closed unless an Ed25519-signed release manifest verifies against the pinned key ID and the downloaded package matches its signed filename, size and SHA-256. A signed update-check status is available in the Downloads page. The authenticated settings UI now lists enrolled probe devices and allows explicit credential revocation. Transactional installation/rollback, Windows Authenticode, Linux/macOS startup integration, production install/upgrade/repair/uninstall acceptance, and platform package signing are still outstanding. See [Unified Installer & Update Manager](UNIFIED_INSTALLER_AND_UPDATE_MANAGER.md) for the implementation record and release gates.
