@@ -2,7 +2,7 @@
 
 This is the local STDIO MCP bridge for the ChatGPT Desktop app. It connects to the SF2AiS API on loopback and retrieves a dedicated per-client token from Windows DPAPI. The token is never placed in this repository, MCP config, process arguments, or tool output.
 
-The canonical source repository remains `C:\CreoDevo\SF2AIS`. The running SF2AiS application/server is deployed separately at `C:\SF2AIS`. Keep runtime configuration, share definitions, audit data, token profiles, and Caddy configuration outside the public repository.
+The canonical source repository remains `*:\CreoDevo\SF2AIS`. The running SF2AiS application/server is deployed separately at `C:\SF2AIS`. Keep runtime configuration, share definitions, audit data, token profiles, and Caddy configuration outside the public repository.
 
 ## Capabilities
 
