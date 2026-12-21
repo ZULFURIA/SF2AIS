@@ -15,3 +15,12 @@ __pycache__/
 # Python caches / virtualenvs
 venv/
 .venv/
+
+# Local runtime files
+.sf2ais-server.pid
+sf2ais.log
+
+# Local ruleset-bypass helpers and patch; do not sync
+/Scripts/merge-clean-prs.ps1
+/Scripts/merge-clean-prs.sh
+/Archive/stray/gh.ps1.stray-20260811-162105
