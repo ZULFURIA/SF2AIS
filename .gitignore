@@ -15,3 +15,7 @@ __pycache__/
 # Python caches / virtualenvs
 venv/
 .venv/
+
+# Local runtime files
+.sf2ais-server.pid
+sf2ais.log
