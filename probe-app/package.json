@@ -1,6 +1,6 @@
 {
   "name": "sf2ais-desktop",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "SF2AiS Secure AI Workspace desktop control client",
   "main": "main.js",
   "author": "Wayne Thomas Dougall (ZULFURIA)",
@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "build": "electron-builder",
+    "test:release": "node --test test/*.test.js",
     "build:dir": "electron-builder --win --x64 --dir",
     "postinstall": "electron-builder install-app-deps",
     "build:win": "electron-builder --win",
@@ -33,6 +34,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "release-verifier.js",
+      "OPERATING_GUIDE.md",
       "renderer/**/*",
       "scripts/**/*",
       "assets/**/*",
@@ -145,6 +148,7 @@
           ".env.example",
           "static/**/*",
           "probe-app/renderer/**/*",
+          "probe-app/package.json",
           "sandbox/**/*",
           "resources/**/*",
           "integrations/chatgpt-sf2ais/**/*",

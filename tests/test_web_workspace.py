@@ -59,12 +59,46 @@ def test_workspace_assets_are_served_from_the_desktop_renderer(monkeypatch):
     assert "/api/monitor/events?limit=100" in app_js.text
     assert "downloadInstaller" in adapter_js.text
     assert "/probe/desktop-app/" in adapter_js.text
+    desktop_build = main.json.loads((main.Path(main.__file__).parent / "probe-app" / "package.json").read_text(encoding="utf-8"))
+    backend_filters = desktop_build["build"]["extraResources"][1]["filter"]
+    assert "probe-app/package.json" in backend_filters
     assert "data-installer-platform" in app_js.text
     assert "setInterval(()=>refreshMonitor(),5000)" in app_js.text
     assert adapter_js.status_code == 200
     assert 'credentials: "same-origin"' in adapter_js.text
     assert 'runtime: "web"' in adapter_js.text
     assert 'location.assign("/dashboard"' not in adapter_js.text
+
+
+def test_signed_desktop_manifest_endpoints_require_admin_and_serve_exact_bytes(monkeypatch, tmp_path):
+    manifest_bytes = b'{"schema_version":1,"channel":"stable"}\\n'
+    signature_bytes = b'example-signature\\n'
+    (tmp_path / "sf2ais-release-manifest.json").write_bytes(manifest_bytes)
+    (tmp_path / "sf2ais-release-manifest.sig").write_bytes(signature_bytes)
+    monkeypatch.setattr(main, "PROBE_DIST_DIR", tmp_path)
+    client = _admin_client(monkeypatch)
+    manifest = client.get("/api/desktop/release-manifest")
+    signature = client.get("/api/desktop/release-manifest.sig")
+    assert manifest.status_code == signature.status_code == 200
+    assert manifest.content == manifest_bytes
+    assert signature.content == signature_bytes
+    assert manifest.headers["cache-control"] == "no-store"
+    assert signature.headers["x-content-type-options"] == "nosniff"
+
+
+def test_signed_desktop_manifest_endpoints_fail_closed_when_not_published(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "PROBE_DIST_DIR", tmp_path)
+    client = _admin_client(monkeypatch)
+    assert client.get("/api/desktop/release-manifest").status_code == 404
+    assert client.get("/api/desktop/release-manifest.sig").status_code == 404
+
+
+def test_authenticated_desktop_release_version_endpoint(monkeypatch):
+    client = _admin_client(monkeypatch)
+    response = client.get("/api/desktop/version")
+    package = main.json.loads((main.Path(main.__file__).parent / "probe-app" / "package.json").read_text(encoding="utf-8"))
+    assert response.status_code == 200
+    assert response.json()["version"] == package["version"]
 
 
 def test_desktop_installer_route_serves_exact_windows_architecture(monkeypatch, tmp_path):

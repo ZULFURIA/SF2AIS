@@ -112,3 +112,15 @@ The local probe reports public IP changes and can update a configured DuckDNS ho
 ## Security reminders
 
 Never share the administrator password with an AI client. Issue one token per identity, grant the minimum file permissions, and revoke tokens that are no longer required. The legacy connection/session API is administrator-managed and separate from project-token registration. Passkey/biometric approval and authenticator-app pairing are not yet integrated.
+
+
+## Administrator PowerShell (Windows desktop only)
+
+The **Sandbox & CLI** page keeps the Docker workbench as the default execution environment. A separate **Open Administrator PowerShell** option is available for a local administrator who needs to perform Windows maintenance that cannot be done inside the sandbox.
+
+1. Open **Sandbox & CLI** in the installed Windows desktop app.
+2. Select **Open Administrator PowerShell**.
+3. Review the SF2AiS warning and select **Continue to UAC**.
+4. Approve the Windows User Account Control prompt. If you cancel either prompt, no elevated shell is opened.
+
+This opens a separate interactive PowerShell window. SF2AiS does not inject commands into it, and AI clients cannot invoke this desktop-only action. Use the elevated shell carefully: commands entered there run with the privileges granted by Windows. This option is not exposed in the browser workspace and is not available on macOS or Linux.

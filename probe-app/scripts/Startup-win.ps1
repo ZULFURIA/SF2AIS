@@ -1,32 +1,45 @@
-﻿<#
-.SYNOPSIS
-  Registers Sf2AiS Probe to start at the current user's Windows logon.
-.DESCRIPTION
-  Per-user scheduled task; no administrator rights required. The probe owns its
-  interval timer, so the task launches it once at logon.
-#>
+# SF2AiS per-user startup task manager. Idempotent and safe to run repeatedly.
+[CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true)][string]$AppPath,
+  [string]$AppPath = "",
   [string]$AppDir = "",
-  [string]$ConfigDir = "$env:USERPROFILE\.sf2ais-probe"
+  [string]$ConfigDir = "$env:USERPROFILE\.sf2ais-probe",
+  [switch]$Disable
 )
 $ErrorActionPreference = "Stop"
-if (-not (Test-Path -LiteralPath $AppPath -PathType Leaf)) {
+$taskName = "Sf2AiS Probe"
+$legacyRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+
+if ($Disable) {
+  Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+  Remove-ItemProperty -Path $legacyRunKey -Name "Sf2AiSProbe" -ErrorAction SilentlyContinue
+  Write-Output "Scheduled task '$taskName' removed (if it existed)."
+  exit 0
+}
+
+if (-not $AppPath -or -not (Test-Path -LiteralPath $AppPath -PathType Leaf)) {
   throw "Sf2AiS Probe executable not found: $AppPath"
 }
-$taskName = "Sf2AiS Probe"
-$workingDirectory = Split-Path -Parent $AppPath
+$workingDirectory = if ($AppDir -and (Test-Path -LiteralPath $AppDir -PathType Container)) {
+  $AppDir
+} else {
+  Split-Path -Parent $AppPath
+}
+
 $action = New-ScheduledTaskAction -Execute $AppPath -WorkingDirectory $workingDirectory
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
+
 try {
   Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+  # Remove the previous Run-key startup only after the replacement task is registered.
+  Remove-ItemProperty -Path $legacyRunKey -Name "Sf2AiSProbe" -ErrorAction SilentlyContinue
   Write-Output "Scheduled task '$taskName' registered for $currentUser at logon."
   Write-Output "Executable: $AppPath"
   Write-Output "Working directory: $workingDirectory"
-  Write-Output "Config directory: $ConfigDir"
+  Write-Output "Configuration directory: $ConfigDir"
 } catch {
   throw "Failed to register scheduled task '$taskName': $($_.Exception.Message)"
 }

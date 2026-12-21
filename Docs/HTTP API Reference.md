@@ -177,3 +177,14 @@ A valid token authenticates the identity; it does not imply file access. The ser
 | GET /api/workspace/download | Download on file |
 
 CLI requires unrestricted root Read, Write, Upload and Download and no path overrides because shell commands can access the mounted project as a whole. Repository-wide Git operations are blocked when path-specific rules exist.
+
+
+## Probe device enrollment
+
+- POST /api/probe/enroll — administrator-authenticated enrollment or credential rotation for a device UUID. Returns the new credential once; server persists only its SHA-256 verifier.
+- GET /api/desktop/version — administrator-authenticated desktop release version used by the web workspace version badge.
+- GET /api/desktop/release-manifest — administrator-authenticated exact signed release-manifest bytes; clients must verify the detached Ed25519 signature before use.
+- GET /api/desktop/release-manifest.sig — administrator-authenticated detached Ed25519 signature for the exact manifest bytes.
+- GET /api/probe/devices — administrator-authenticated device inventory. Never returns credential material.
+- DELETE /api/probe/devices/{device_id} — administrator-authenticated credential revocation.
+- POST /api/ip-update — accepts Authorization: Bearer <device-credential> for enrolled devices. Legacy JSON token remains temporarily supported for older probe clients.
